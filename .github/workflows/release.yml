@@ -26,6 +26,9 @@ env:
 jobs:
   alfresco_enterprise_share:
     uses: ./.github/workflows/build.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       commitMessage: ''
     secrets: inherit
@@ -33,6 +36,9 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: [alfresco_enterprise_share]
     if: >
       (!contains(github.event.head_commit.message, '[no release]')
@@ -45,17 +51,17 @@ jobs:
       github.event.repository.fork == false
       &&
       !(failure() || cancelled())
-    env:
-      MAVEN_USERNAME: ${{ secrets.NEXUS_USERNAME }}
-      MAVEN_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.14.1
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v7.1.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
       - name: Setup Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
@@ -75,8 +81,8 @@ jobs:
       - name: Verify release tag
         run: bash scripts/ci/verify_release_tag.sh
       - name: Get branch name
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name@v7.1.0
-      - name: Release to Nexus
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - name: Release to Maven repository
         env:
           GIT_PASSWORD: ${{ secrets.BOT_GITHUB_TOKEN }}
           GIT_EMAIL: ${{ vars.BOT_GITHUB_EMAIL }}
@@ -85,6 +91,9 @@ jobs:
 
   update_downstream:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: release
     if: >
       (!contains(github.event.head_commit.message, '[no downstream]')
@@ -97,15 +106,15 @@ jobs:
       github.event.repository.fork == false
       &&
       !(failure() || cancelled())
-    env:
-      MAVEN_USERNAME: ${{ secrets.NEXUS_USERNAME }}
-      MAVEN_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.14.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v7.1.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
       - name: Setup Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
@@ -121,8 +130,8 @@ jobs:
         run: |
           pip3 install requests pytest==6.2.4 pytest-testinfra==6.3.0 jmespath==0.10.0
       - name: Get branch name
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name@v7.1.0
-      - uses: Alfresco/alfresco-build-tools/.github/actions/configure-git-author@v7.1.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/configure-git-author@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
           username: ${{ vars.BOT_GITHUB_USERNAME }}
           email: ${{ vars.BOT_GITHUB_EMAIL }}
@@ -148,11 +157,11 @@ jobs:
       &&
       !(failure() || cancelled())
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.14.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v7.1.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
       - name: Setup Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
@@ -167,7 +176,7 @@ jobs:
       - name: "Prepare before Test"
         run: |
           pip3 install requests pytest==6.2.4 pytest-testinfra==6.3.0 jmespath==0.10.0
-      - uses: Alfresco/alfresco-build-tools/.github/actions/configure-git-author@v7.1.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/configure-git-author@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
           username: ${{ vars.BOT_GITHUB_USERNAME }}
           email: ${{ vars.BOT_GITHUB_EMAIL }}
