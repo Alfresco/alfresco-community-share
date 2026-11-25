@@ -19,7 +19,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-dependency-scan@v15.9.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-dependency-scan@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
           java-version: '21'
           maven-version: '3.9.9'
