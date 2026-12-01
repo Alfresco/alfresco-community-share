@@ -9,8 +9,6 @@ on:
 
 env:
   HOSTED_ZONE: dev.envalfresco.com
-  MAVEN_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
-  MAVEN_USERNAME: ${{ secrets.NEXUS_USERNAME }}
   QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
   QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
   DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -36,12 +34,18 @@ env:
 jobs:
   alfresco_enterprise_share:
     uses: ./.github/workflows/build.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       commitMessage: ${{ github.event.head_commit.message }}
     secrets: inherit
 
   release:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: [ alfresco_enterprise_share ]
     if: >
       (!contains(github.event.head_commit.message, '[no release]')
@@ -72,6 +76,10 @@ jobs:
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: "Init"
         run: bash scripts/ci/init.sh
       - name: "Compute release and next development versions"
@@ -87,12 +95,16 @@ jobs:
           release-version: ${{ steps.versions.outputs.release-version }}
           development-version: ${{ steps.versions.outputs.next-development-version }}
           release-profile: "ags"
+          prerelease-profile: prerelease
           maven-args: "-DskipTests -Dbuild-number=${{ env.BUILD_NUMBER }}"
       - name: "Clean Maven cache"
         run: bash ./scripts/ci/cleanup_cache.sh
 
   update_downstream:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: release
     if: >
       (!contains(github.event.head_commit.message, '[no downstream]')
@@ -123,6 +135,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: "Update downstream"
         id: update-downstream
         run: bash scripts/ci/update_downstream.sh
