@@ -688,6 +688,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      packages: read
     needs: [build_docker_image, commit_parser]
     if: >-
       !contains(needs.commit_parser.outputs.title, '[skip ags]') &&
@@ -732,8 +733,11 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: 3.x
-      - name: Install google chrome version
-        run: bash scripts/ci/install_chrome.sh
+      - name: Install pinned google chrome version
+        uses: ./.github/actions/install-pinned-chrome
+        with:
+          version: ${{ env.CHROME_VERSION }}
+          sha256: ${{ env.CHROME_SHA256 }}
       - name: "Init"
         env:
           QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}

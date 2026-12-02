@@ -1,0 +1,231 @@
+name: upload-chrome-artifact
+
+# Publishes a pinned Chrome for Testing build to GHCR, so CI does not depend on
+# Google at run time. Consumed by .github/actions/install-pinned-chrome, which
+# pulls only from GHCR and fails if the artifact is missing - so a version must
+# be published here before it can be pinned in build.yml.
+# Run it from the Actions tab on the default branch: workflow_dispatch is not
+# offered for a workflow that only exists on a feature branch.
+# Re-runs never overwrite a tag; to replace one, delete it under repo -> Packages
+# (the built-in GITHUB_TOKEN cannot, hence no delete workflow).
+
+on:
+  workflow_dispatch:
+    inputs:
+      chrome_version:
+        description: 'Chrome for Testing version, e.g. 133.0.6943.141. A trailing Debian-style revision (133.0.6943.141-1) is accepted and ignored, so this can be copied straight from CHROME_VERSION.'
+        required: true
+        type: string
+      expected_sha256:
+        description: 'REQUIRED. Approved SHA256 of chrome-linux64.zip (64 hex chars). Must match CHROME_SHA256 in build.yml. The download is rejected if it does not match.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Serialise uploads: two concurrent runs could both see a missing tag and both
+# push. Queue rather than cancel, so the queued run re-checks.
+concurrency:
+  group: upload-chrome-artifact
+  cancel-in-progress: false
+
+env:
+  # Fixed, not an input: all runners are x86-64, so the tag is the version alone.
+  CHROME_PLATFORM: "linux64"
+  CHROME_BASE_URL: "https://storage.googleapis.com/chrome-for-testing-public"
+  OCI_REPO: "ghcr.io/alfresco/alfresco-enterprise-share/chrome-for-testing"
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Resolve and validate inputs
+        env:
+          INPUT_VERSION: ${{ inputs.chrome_version }}
+          INPUT_SHA256: ${{ inputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+          # Chrome for Testing publishes the plain upstream version, so drop the Debian revision.
+          CHROME_VERSION="${INPUT_VERSION%-*}"
+          EXPECTED_SHA256="$(echo "${INPUT_SHA256}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+
+          if ! [[ "$CHROME_VERSION" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+            echo "::error::Invalid chrome_version '${INPUT_VERSION}'."
+            echo "Expected a four-part Chrome for Testing version, optionally with a Debian revision."
+            echo "  GOOD: 133.0.6943.141"
+            echo "  GOOD: 133.0.6943.141-1   (revision is ignored)"
+            echo "  BAD:  v133.0.6943.141    (no leading v)"
+            echo "  BAD:  133.0.6943         (must be four parts)"
+            exit 1
+          fi
+
+          if ! [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::expected_sha256 must be exactly 64 hexadecimal characters, got '${EXPECTED_SHA256}'"
+            echo "This is the approved digest of the archive; publishing without it is not allowed."
+            exit 1
+          fi
+
+          ARCHIVE="chrome-${CHROME_PLATFORM}.zip"
+          URL="${CHROME_BASE_URL}/${CHROME_VERSION}/${CHROME_PLATFORM}/${ARCHIVE}"
+
+          {
+            echo "CHROME_VERSION=${CHROME_VERSION}"
+            echo "ARCHIVE=${ARCHIVE}"
+            echo "URL=${URL}"
+            echo "EXPECTED_SHA256=${EXPECTED_SHA256}"
+          } >> "$GITHUB_ENV"
+
+          echo "Version  : ${CHROME_VERSION}"
+          echo "Platform : ${CHROME_PLATFORM}"
+          echo "File     : ${ARCHIVE}"
+          echo "Source   : ${URL}"
+          echo "Expected : ${EXPECTED_SHA256}"
+          echo "Target   : ${OCI_REPO}:${CHROME_VERSION}"
+
+      - name: Install ORAS
+        uses: oras-project/setup-oras@005458ad77f1c8facd38a094e4af2e69e5607ff4 # v2.0.2
+
+      - name: Login to ghcr.io
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | oras login ghcr.io -u "$GH_ACTOR" --password-stdin
+
+      - name: Check whether this version is already published
+        id: check
+        run: |
+          set -euo pipefail
+          # Only an explicit "not found" means unpublished; treating a 5xx/auth failure
+          # as "not published" would let the push below overwrite an existing artifact.
+          if err="$(oras manifest fetch "${OCI_REPO}:${CHROME_VERSION}" 2>&1 >/dev/null)"; then
+            echo "::notice::${OCI_REPO}:${CHROME_VERSION} already exists - nothing to do."
+            echo "To replace it, delete the version via repo -> Packages -> chrome-for-testing"
+            echo "-> Package settings -> Manage versions -> Delete, then re-run this workflow."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif echo "$err" | grep -qiE 'not found|NAME_UNKNOWN|MANIFEST_UNKNOWN|404'; then
+            echo "Not published yet -> will download and upload."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not determine whether ${OCI_REPO}:${CHROME_VERSION} is published."
+            echo "Refusing to continue, since publishing now could overwrite an existing artifact."
+            echo "oras reported:"
+            echo "$err"
+            exit 1
+          fi
+
+      - name: Download Chrome for Testing archive
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          echo "Downloading ${URL}"
+          curl -fSL --retry 3 --retry-delay 5 "$URL" -o "$ARCHIVE"
+          ls -la "$ARCHIVE"
+
+      - name: Verify download against the approved SHA256
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          # This job holds packages:write, so nothing unpacks the bytes until they match.
+          ACTUAL_SHA256="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
+          echo "expected: ${EXPECTED_SHA256}"
+          echo "actual  : ${ACTUAL_SHA256}"
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "::error::SHA256 mismatch for ${ARCHIVE} downloaded from ${URL}."
+            echo "Nothing will be published. If this is an intentional re-pin, verify the"
+            echo "new archive out-of-band and update both expected_sha256 and CHROME_SHA256."
+            exit 1
+          fi
+          echo "ARCHIVE_SHA256=${ACTUAL_SHA256}" >> "$GITHUB_ENV"
+          echo "OK: download matches the approved digest."
+
+      - name: Check the archive contents match the requested version
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          # No package metadata in the zip, so read the version from the binary: catches
+          # a correct-but-wrong-version digest being pinned by mistake.
+          # Unpack outside the workspace so a failure here cannot leave files behind.
+          UNPACKED="$(mktemp -d)"
+          trap 'rm -rf "$UNPACKED"' EXIT
+          unzip -q -o "$ARCHIVE" -d "$UNPACKED"
+          BIN="${UNPACKED}/chrome-${CHROME_PLATFORM}/chrome"
+          if [ ! -x "$BIN" ]; then
+            echo "::error::${ARCHIVE} does not contain an executable at chrome-${CHROME_PLATFORM}/chrome"
+            exit 1
+          fi
+          # --version only reads the embedded string, so runtime libs are not needed.
+          REPORTED="$("$BIN" --version 2>/dev/null || true)"
+          echo "chrome --version -> ${REPORTED:-<unavailable>}"
+          if [ -n "$REPORTED" ] && [[ "$REPORTED" != *"$CHROME_VERSION"* ]]; then
+            echo "::error::Archive reports '${REPORTED}' but ${CHROME_VERSION} was requested."
+            echo "The bytes match expected_sha256, so the approved digest is for a different version."
+            exit 1
+          fi
+          echo "OK: archive contains Chrome ${CHROME_VERSION}."
+
+      - name: Push as OCI artifact
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          oras push "${OCI_REPO}:${CHROME_VERSION}" \
+            --artifact-type application/vnd.alfresco.chrome-for-testing.zip \
+            --annotation "org.opencontainers.image.title=Chrome for Testing ${CHROME_VERSION} (${CHROME_PLATFORM})" \
+            --annotation "org.opencontainers.image.version=${CHROME_VERSION}" \
+            --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --annotation "org.opencontainers.image.description=Pinned Chrome for Testing build used by the Selenium UI test jobs" \
+            --annotation "org.opencontainers.image.licenses=LicenseRef-Google-Chrome-ToS" \
+            --annotation "com.alfresco.chrome.archive.sha256=${ARCHIVE_SHA256}" \
+            --annotation "com.alfresco.chrome.archive.origin=${URL}" \
+            "${ARCHIVE}:application/zip"
+
+      - name: Verify the artifact can be pulled back
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p verify && cd verify
+          oras pull "${OCI_REPO}:${CHROME_VERSION}"
+          ls -la
+          # Compared against the approved digest, not a self-computed one
+          echo "${EXPECTED_SHA256}  ${ARCHIVE}" | sha256sum -c -
+
+      - name: Summary
+        env:
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # GHCR package pages live at /<owner>/<repo>/pkgs/container/<name>, where the
+          # name is everything after the owner with "/" percent-encoded.
+          PKG_PATH="${OCI_REPO#ghcr.io/}"
+          PKG_NAME="${PKG_PATH#*/}"
+          PACKAGE_URL="https://github.com/${REPO_SLUG}/pkgs/container/${PKG_NAME//\//%2F}"
+          {
+            if [ "${{ steps.check.outputs.skip }}" = "true" ]; then
+              echo "### Chrome artifact already present - skipped"
+            else
+              echo "### Chrome artifact published"
+            fi
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Package | \`${OCI_REPO}:${CHROME_VERSION}\` |"
+            echo "| Package page | [${PKG_NAME}](${PACKAGE_URL}) |"
+            echo "| File | \`${ARCHIVE}\` |"
+            echo "| Platform | \`${CHROME_PLATFORM}\` |"
+            echo "| Source | \`${URL}\` |"
+            if [ -n "${ARCHIVE_SHA256:-}" ]; then
+              echo "| SHA256 | \`${ARCHIVE_SHA256}\` |"
+            fi
+            echo ""
+            echo "Download it with:"
+            echo '```'
+            echo "oras pull ${OCI_REPO}:${CHROME_VERSION}"
+            echo '```'
+            echo ""
+            echo "Browse all published versions at ${PACKAGE_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"

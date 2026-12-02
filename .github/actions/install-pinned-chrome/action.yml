@@ -1,0 +1,39 @@
+name: "Install pinned Google Chrome"
+description: >-
+  Installs the pinned Chrome for Testing build used by the Selenium UI suites.
+  The archive is pulled from GHCR and verified against the pinned SHA-256 before
+  anything is unpacked. There is no fallback: if the pull fails the job fails, so
+  the test jobs never reach out to Google.
+
+inputs:
+  version:
+    description: >-
+      Chrome for Testing version to install, e.g. 133.0.6943.141. A trailing
+      Debian-style revision (133.0.6943.141-1) is accepted and ignored, so the
+      workflow-level CHROME_VERSION can be passed through unchanged.
+    required: true
+  sha256:
+    description: >-
+      Expected SHA-256 of chrome-linux64.zip for the pinned version. Required:
+      the archive is rejected if it does not match.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install ORAS
+      uses: oras-project/setup-oras@005458ad77f1c8facd38a094e4af2e69e5607ff4 # v2.0.2
+
+    - name: Install pinned Google Chrome
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        EXPECTED_SHA256: ${{ inputs.sha256 }}
+        GH_ACTOR: ${{ github.actor }}
+        GH_TOKEN: ${{ github.token }}
+        # Fixed, not inputs: only linux64 is published, and the repository is the
+        # one upload-chrome-artifact.yml publishes to.
+        CHROME_OCI_REPO: "ghcr.io/alfresco/alfresco-enterprise-share/chrome-for-testing"
+        CHROME_PLATFORM: "linux64"
+        INSTALL_DIR: "/opt/chrome-for-testing"
+      run: bash "$GITHUB_ACTION_PATH/install-chrome.sh"
