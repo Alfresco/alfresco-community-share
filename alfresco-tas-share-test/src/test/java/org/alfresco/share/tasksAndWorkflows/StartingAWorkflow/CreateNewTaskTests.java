@@ -192,6 +192,7 @@ public class CreateNewTaskTests extends BaseTest
         selectPopUpPage.clickAddIcon(firstName +" "+ lastName +" "+ "(" + testUser.get().getUsername() + ")");
         selectPopUpPage.clickOkButton();
         startWorkflowPage.clickStartWorkflow();
+        documentLibraryPage.browserRefresh();
         assertTrue(documentLibraryPage.isActiveWorkflowsIconDisplayed(docName), "Missing start workflow icon for" + docName);
     }
 
@@ -224,6 +225,7 @@ public class CreateNewTaskTests extends BaseTest
         selectPopUpPage.clickAddIcon(C8345firstName +" "+ C8345lastName +" "+ "(" + C8345username.get().getUsername() + ")");
         selectPopUpPage.clickOkButton();
         startWorkflowPage.clickStartWorkflow();
+        documentLibraryPage.browserRefresh();
         assertTrue(documentLibraryPage.isActiveWorkflowsIconDisplayed(docName), "Missing start workflow icon for" + docName);
 
         log.info("STEP 5: logout then login as '" + C8345username + "'.");
@@ -294,7 +296,7 @@ public class CreateNewTaskTests extends BaseTest
         selectPopUpPage.clickAddIcon(firstName +" "+ lastName +" "+ "(" + testUser.get().getUsername() + ")");
         selectPopUpPage.clickOkButton();
         startWorkflowPage.clickStartWorkflow();
-
+        documentLibraryPage.browserRefresh();
         assertTrue(documentLibraryPage.isActiveWorkflowsIconDisplayed(docName), "Missing start workflow icon for '" + docName + "'.");
         assertTrue(documentLibraryPage.isActiveWorkflowsIconDisplayed(docName1), "Missing start workflow icon for '" + docName1 + "'.");
 
@@ -675,6 +677,7 @@ public class CreateNewTaskTests extends BaseTest
 
         log.info("STEP 12: Click Start Workflow button;");
         startWorkflowPage.clickStartWorkflow();
+        documentLibraryPage.browserRefresh();
         Assert.assertTrue(documentLibraryPage.isActiveWorkflowsIconDisplayed(documentName),
             "Missing start workflow icon for" + documentName);
 
