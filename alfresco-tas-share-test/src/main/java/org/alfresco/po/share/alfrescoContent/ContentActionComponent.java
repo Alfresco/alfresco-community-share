@@ -1,10 +1,8 @@
 package org.alfresco.po.share.alfrescoContent;
 
-import static org.alfresco.common.RetryTime.RETRY_TIME_80;
+import static org.alfresco.common.RetryTime.RETRY_TIME_5;
 import static org.alfresco.common.Wait.WAIT_15;
-import static org.alfresco.common.Wait.WAIT_2;
 import static org.alfresco.common.Wait.WAIT_5;
-import static org.alfresco.utility.Utility.waitToLoopTime;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
@@ -21,9 +19,12 @@ import org.alfresco.utility.model.ContentModel;
 import org.alfresco.utility.model.FolderModel;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
+import org.openqa.selenium.NoSuchElementException;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
+import org.openqa.selenium.support.ui.ExpectedConditions;
 
 @Slf4j
 public class ContentActionComponent extends AlfrescoContentPage<ContentActionComponent> {
@@ -45,7 +46,8 @@ public class ContentActionComponent extends AlfrescoContentPage<ContentActionCom
     private final By editProperties = By.id("onActionDetails");
     private final By addedTagsLocator = By.cssSelector(".detail .tag-link");
     private final By tagAreaLocator = By.cssSelector("td[headers$='th-fileName '] div:nth-of-type(3) .item");
-    private final By tagEditIconLocator = By.cssSelector("span.insitu-edit[style*='visibility: visible']");
+    // Relative to the tag area so it can't match the filename rename icon, which shares the 'insitu-edit' class
+    private final By tagEditIconLocator = By.xpath("./ancestor::div[contains(@class,'detail')][1]//span[@class='insitu-edit']");
     private final By tagInputLocator = By.cssSelector(".inlineTagEdit input");
     private final By highlightLocator = By.cssSelector("tr[class$='yui-dt-highlighted']");
     private final By addedCategoriesLink = By.cssSelector(".detail .filter-change");
@@ -320,24 +322,29 @@ public class ContentActionComponent extends AlfrescoContentPage<ContentActionCom
 
     public ContentActionComponent clickTagEditIcon() {
         log.info("Click tag icon");
-        WebElement contentRowElement = getContentRow();
         mouseOverContent();
-        mouseOver(contentRowElement.findElement(tagAreaLocator));
-        WebElement tagIcon = waitUntilElementIsVisible(tagEditIconLocator);
-        clickTagIconWithRetry(contentRowElement, tagIcon);
-
-        return this;
-    }
-
-    private void clickTagIconWithRetry(WebElement contentRow, WebElement tagIcon) {
-        int retryCount = 0;
-        while (!isElementDisplayed(tagInputLocator) && retryCount < RETRY_TIME_80.getValue()) {
-            log.warn("Retry click tag icon for content {} - retry: {}", contentModel.getName(), retryCount);
-            mouseOver(contentRow.findElement(tagAreaLocator));
-            waitToLoopTime(WAIT_2.getValue());
-            clickElement(tagIcon);
-            retryCount++;
+        for (int attempt = 1; attempt <= RETRY_TIME_5.getValue(); attempt++) {
+            try {
+                // Re-locate on every attempt: the document list re-renders rows, which makes cached elements stale
+                WebElement tagArea = getContentRow().findElement(tagAreaLocator);
+                mouseOver(tagArea);
+                WebElement tagIcon = tagArea.findElement(tagEditIconLocator);
+                try {
+                    setWaitingTime(WAIT_5.getValue(), getDefaultProperties().getPollingTimeInMillis())
+                        .until(ExpectedConditions.elementToBeClickable(tagIcon)).click();
+                } catch (TimeoutException e) {
+                    clickJS(tagIcon);
+                }
+                setWaitingTime(WAIT_5.getValue(), getDefaultProperties().getPollingTimeInMillis())
+                    .until(ExpectedConditions.visibilityOfElementLocated(tagInputLocator));
+                return this;
+            } catch (TimeoutException | NoSuchElementException | StaleElementReferenceException e) {
+                log.warn("Tag editor not opened for content {} - attempt {}/{}: {}", contentModel.getName(), attempt,
+                    RETRY_TIME_5.getValue(), e.getClass().getSimpleName());
+            }
         }
+        throw new TimeoutException(String.format("Tag editor could not be opened for content '%s' after %d attempts",
+            contentModel.getName(), RETRY_TIME_5.getValue()));
     }
 
     public ContentActionComponent setTag(String tag) {

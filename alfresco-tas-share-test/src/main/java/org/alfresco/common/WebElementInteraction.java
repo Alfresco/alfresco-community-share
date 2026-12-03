@@ -1251,7 +1251,7 @@ public abstract class WebElementInteraction
         waitUntilElementHasAttribute(locator, STYLE, DISPLAY_NONE);
     }
 
-    private FluentWait<WebDriver> setWaitingTime(long timeOutInSeconds, long pollingTimeInMillis)
+    public FluentWait<WebDriver> setWaitingTime(long timeOutInSeconds, long pollingTimeInMillis)
     {
         return new WebDriverWait(getWebDriver(), Duration.ofSeconds(timeOutInSeconds))
             .pollingEvery(Duration.ofMillis(pollingTimeInMillis))

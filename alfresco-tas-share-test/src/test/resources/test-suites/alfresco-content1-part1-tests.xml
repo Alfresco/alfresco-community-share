@@ -1,10 +1,10 @@
 <!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd">
-<suite name="Sanity Test Suite" parallel="classes" thread-count="3">
+<suite name="Sanity Test Suite - Alfresco Content 1 Part 1" parallel="classes" thread-count="1">
    <listeners>
       <listener class-name="org.alfresco.share.RetryListener"/>
    </listeners>
 
-   <test name="Sanity Tests">
+   <test name="Sanity Tests - Alfresco Content 1 Part 1">
       <groups>
          <run>
             <include name="sanity"/>
@@ -17,7 +17,7 @@
             <exclude name="office"/>
             <exclude name="TransformationServer"/>
             <exclude name="xsstests"/>
-            <exclude name="admin-tools"></exclude>
+            <exclude name="admin-tools"/>
             <include name="sites"/>
             <exclude name="user-dashboard"/>
             <exclude name="site-dashboard"/>
@@ -26,10 +26,7 @@
          </run>
       </groups>
       <packages>
-         <package name="org.alfresco.share.alfrescoContent.applyingRulesToFolders.workingWithLinkedRules"/>
+         <package name="org.alfresco.share.alfrescoContent.socialFeatures"></package>
       </packages>
-      <classes>
-         <class name="org.alfresco.share.alfrescoContent.applyingRulesToFolders.DefiningRulesForFolderTests"></class>
-      </classes>
    </test>
 </suite>

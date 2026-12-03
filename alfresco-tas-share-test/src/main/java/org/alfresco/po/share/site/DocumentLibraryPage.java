@@ -5,6 +5,7 @@ import static org.alfresco.common.Utils.retryUntil;
 import static org.alfresco.common.Wait.WAIT_3;
 import static org.alfresco.common.Wait.WAIT_5;
 import static org.alfresco.common.Wait.WAIT_1;
+import static org.alfresco.common.Wait.WAIT_10;
 import static org.alfresco.common.Wait.WAIT_2;
 import static org.alfresco.utility.Utility.waitToLoopTime;
 import static org.testng.Assert.assertEquals;
@@ -34,6 +35,7 @@ import org.openqa.selenium.Alert;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
 import org.openqa.selenium.NoSuchElementException;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
@@ -861,6 +863,22 @@ public class DocumentLibraryPage extends SiteCommon<DocumentLibraryPage> // TODO
     }
 
     /**
+     * The checkbox state is updated by the page asynchronously after a click or a select option, so poll until it
+     * reaches the expected state instead of reading it once.
+     *
+     * @return true if the checkbox reached the expected state within the wait time
+     */
+    private boolean waitForContentSelectionState(String contentName, boolean expectedSelected) {
+        try {
+            return setWaitingTime(WAIT_10.getValue(), getDefaultProperties().getPollingTimeInMillis())
+                .ignoring(StaleElementReferenceException.class)
+                .until(driver -> selectDocumentLibraryItemRow(contentName).findElement(checkBoxSelector).isSelected() == expectedSelected);
+        } catch (TimeoutException e) {
+            return false;
+        }
+    }
+
+    /**
      * Check the selected content list is the one expected
      *
      * @param expectedSelectedContentList content to be selected
@@ -868,7 +886,7 @@ public class DocumentLibraryPage extends SiteCommon<DocumentLibraryPage> // TODO
      */
     public String verifyContentItemsSelected(ArrayList<String> expectedSelectedContentList) {
         for (String contentName : expectedSelectedContentList) {
-            if (!isContentSelected(contentName))
+            if (!waitForContentSelectionState(contentName, true))
                 return contentName + " isn't selected!";
         }
         return expectedSelectedContentList.toString();
@@ -883,7 +901,7 @@ public class DocumentLibraryPage extends SiteCommon<DocumentLibraryPage> // TODO
      */
     public String verifyContentItemsNotSelected(ArrayList<String> expectedNotSelectedContentList) {
         for (String contentName : expectedNotSelectedContentList) {
-            if (isContentSelected(contentName))
+            if (!waitForContentSelectionState(contentName, false))
                 return contentName + " is selected!";
         }
         return expectedNotSelectedContentList.toString();
