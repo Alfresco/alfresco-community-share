@@ -14,11 +14,32 @@ public class RetryAnalyzer implements IRetryAnalyzer
     public boolean retry(ITestResult result)
     {
       String methodName = result.getMethod().getMethodName();
+      if (result.getStatus() != ITestResult.FAILURE)
+      {
+        return false;
+      }
+      if (isEnvironmentUnavailable(result.getThrowable()))
+      {
+        log.error("NOT RERUNNING FAILED TEST {}: environment is unavailable", methodName);
+        return false;
+      }
       if (retryCount < MAX_RETRIES)
       {
         log.warn("RERUNNING FAILED TEST {}, {}", methodName, retryCount);
         retryCount++;
         return true;
+      }
+      return false;
+    }
+
+    private static boolean isEnvironmentUnavailable(Throwable throwable)
+    {
+      for (Throwable t = throwable; t != null; t = t.getCause())
+      {
+        if (t instanceof EnvironmentUnavailableException)
+        {
+          return true;
+        }
       }
       return false;
     }

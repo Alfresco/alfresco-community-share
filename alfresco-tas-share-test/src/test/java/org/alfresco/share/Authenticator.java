@@ -20,23 +20,31 @@ import org.openqa.selenium.WebDriver;
 public class Authenticator
 {
     private static final int LOGIN_MAX_ATTEMPTS = 3;
+    private static final int LOGIN_PAGE_MAX_ATTEMPTS = 2;
     private static final int LOGIN_RETRY_WAIT_SECONDS = 2;
 
     private final DataAIS dataAIS;
+    private final String shareUrl;
+    private final ShareHealthCheck shareHealthCheck;
     private ThreadLocal<UserService> userService;
     private final ThreadLocal<WebDriver> webDriver;
 
-    protected Authenticator(DataAIS dataAIS, ThreadLocal<UserService> userService, ThreadLocal<WebDriver> webDriver)
+    protected Authenticator(DataAIS dataAIS, ThreadLocal<UserService> userService, ThreadLocal<WebDriver> webDriver,
+                            String shareUrl)
     {
         this.dataAIS = dataAIS;
         this.userService = userService;
         this.webDriver = webDriver;
+        this.shareUrl = shareUrl;
+        this.shareHealthCheck = new ShareHealthCheck(shareUrl);
     }
 
-    protected Authenticator(ThreadLocal<WebDriver> webDriver, DataAIS dataAIS)
+    protected Authenticator(ThreadLocal<WebDriver> webDriver, DataAIS dataAIS, String shareUrl)
     {
         this.webDriver = webDriver;
         this.dataAIS = dataAIS;
+        this.shareUrl = shareUrl;
+        this.shareHealthCheck = new ShareHealthCheck(shareUrl);
     }
 
     protected synchronized void authenticateUsingCookies(UserModel user,
@@ -74,11 +82,28 @@ public class Authenticator
             userDashboardPage.navigate(user);
             userDashboardPage.waitForSharePageToLoad();
         }
+        catch (EnvironmentUnavailableException e)
+        {
+            // Caught separately so the UI login fallback below is not attempted against an unavailable Share
+            log.error("Share is unavailable, not falling back to UI login for user {}: {}", user.getUsername(), e.getMessage());
+            throw e;
+        }
         catch (RuntimeException e)
         {
+            failFastIfShareIsUnavailable(user, e);
             log.warn("Cookie authentication failed for user {}, falling back to UI login: {}",
                 user.getUsername(), e.getMessage());
             authenticateUsingLoginPage(user, userDashboardPage);
+        }
+    }
+
+    // A UI/cookie retry cannot succeed against a dead Share; without this each test burns minutes in Selenium waits.
+    private void failFastIfShareIsUnavailable(UserModel user, RuntimeException cause)
+    {
+        if (shareHealthCheck.isUnavailable())
+        {
+            throw new EnvironmentUnavailableException(
+                "Share is not available at " + shareUrl + ", aborting login for user " + user.getUsername(), cause);
         }
     }
 
@@ -93,10 +118,11 @@ public class Authenticator
     protected synchronized void authenticateUsingLoginPage(UserModel userModel,
                                                            UserDashboardPage userDashboardPage)
     {
-        authenticateUsingLoginPage(userModel, userDashboardPage, LOGIN_MAX_ATTEMPTS);
+        authenticateUsingLoginPage(userModel, userDashboardPage, LOGIN_PAGE_MAX_ATTEMPTS);
     }
 
-    // The login page/dashboard can occasionally take longer than the explicit wait to load under CI load; retry the whole navigate+login flow instead of failing on the first slow load.
+    // The login page/dashboard can occasionally take longer than the explicit wait to load under CI load; retry the whole navigate+login flow
+    // once, but only if Share itself is still responding.
     private void authenticateUsingLoginPage(UserModel userModel, UserDashboardPage userDashboardPage, int attemptsLeft)
     {
         deleteAllCookiesIfNotNull();
@@ -107,11 +133,12 @@ public class Authenticator
         }
         catch (TimeoutException e)
         {
+            failFastIfShareIsUnavailable(userModel, e);
             if (attemptsLeft <= 1)
             {
                 throw new TimeoutException(
                     "Login page/dashboard did not load for user " + userModel.getUsername()
-                        + " after " + LOGIN_MAX_ATTEMPTS + " attempts", e);
+                        + " after " + LOGIN_PAGE_MAX_ATTEMPTS + " attempts", e);
             }
             log.warn("Login page/dashboard did not load in time for user {}, retrying ({} attempts left): {}",
                 userModel.getUsername(), attemptsLeft - 1, e.getMessage());
@@ -137,6 +164,12 @@ public class Authenticator
         HttpState state = getUserService().login(user.getUsername(), user.getPassword());
         if (state == null)
         {
+            if (shareHealthCheck.isUnavailable())
+            {
+                throw new EnvironmentUnavailableException(
+                    "Share is not available at " + shareUrl + ", UserService.login() returned no session state for user "
+                        + user.getUsername(), null);
+            }
             if (attemptsLeft <= 1)
             {
                 throw new IllegalStateException(

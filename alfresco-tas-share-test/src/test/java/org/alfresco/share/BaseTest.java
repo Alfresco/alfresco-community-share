@@ -134,14 +134,15 @@ public abstract class BaseTest extends AbstractTestNGSpringContextTests
 
     protected synchronized void authenticateUsingCookies(UserModel userModel)
     {
-        Authenticator authenticator = new Authenticator(dataAIS, userService, webDriver);
+        Authenticator authenticator = new Authenticator(dataAIS, userService, webDriver,
+            defaultProperties.getShareUrl().toString());
         authenticator
             .authenticateUsingCookies(userModel, userDashboardPage, defaultProperties.getShareUrl().toString());
     }
 
     protected synchronized void authenticateUsingLoginPage(UserModel userModel)
     {
-        Authenticator authenticator = new Authenticator(webDriver, dataAIS);
+        Authenticator authenticator = new Authenticator(webDriver, dataAIS, defaultProperties.getShareUrl().toString());
         authenticator.authenticateUsingLoginPage(userModel, userDashboardPage);
     }
 

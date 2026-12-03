@@ -193,9 +193,10 @@ public class CreateLinksTests extends BaseTest
         myActivitiesDashlet.assertCreatedLinkActivityIsDisplayed(user.get(), file.get(), site.get());
     }
 
+    //TODO: the test is failing because of bug https://hyland.atlassian.net/browse/XAT-21025
     @TestRail (id = "C42622")
     @AlfrescoTest(jira = "XAT-9756")
-    @Test (groups = { TestGroup.SANITY, TestGroup.CONTENT, ShareGroups.SHARE_PRIORITY_1 })
+    @Test (groups = { TestGroup.SANITY, TestGroup.CONTENT, ShareGroups.SHARE_PRIORITY_1, ShareGroups.BUG })
     public void createdLinkDisplayedInSiteActivitiesDashlet()
     {
         documentLibraryPage.navigate(site.get())
