@@ -17,8 +17,6 @@ on:
         required: true
 env:
   HOSTED_ZONE: dev.envalfresco.com
-  MAVEN_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
-  MAVEN_USERNAME: ${{ secrets.NEXUS_USERNAME }}
   QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
   QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
   DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
@@ -55,10 +53,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.24.1
       - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@v8.24.1
+        with:
+          python-version: "3.12"
+      - name: Test release profile selection
+        run: python3 -B -m unittest discover -s scripts/ci -p 'test_maven_release.py'
 
   build:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[no build]') &&
       inputs.commitMessage != '[no build]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -72,6 +79,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.14.1
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v7.1.0
       - name: "Init"
         run: bash scripts/ci/init.sh
@@ -95,7 +106,12 @@ jobs:
   veracode_sast_share:
     name: "Pipeline SAST Scan  - Share"
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       (github.ref_name == 'master' || startsWith(github.ref_name, 'release/') || github.event_name == 'pull_request') &&
       github.actor != 'dependabot[bot]' &&
       !contains(github.event.head_commit.message, '[skip tests]')
@@ -105,6 +121,10 @@ jobs:
       - name: "Init"
         run: bash scripts/ci/init.sh
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.24.1
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: "Build"
         timeout-minutes: ${{ fromJSON(env.GITHUB_ACTIONS_DEPLOY_TIMEOUT) }}
         run: bash scripts/ci/build.sh
@@ -168,8 +188,13 @@ jobs:
   unit_tests:
     name: "Unit tests"
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: build
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -186,6 +211,10 @@ jobs:
           persist-credentials: false
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v8.24.1
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.24.1
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v8.24.1
       - name: "Init"
         run: bash scripts/ci/init.sh
@@ -205,8 +234,13 @@ jobs:
   ags_unit_tests:
     name: "AGS Unit tests"
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: build
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -223,6 +257,10 @@ jobs:
           persist-credentials: false
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v8.24.1
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.24.1
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v8.24.1
       - name: "Init"
         run: bash scripts/ci/init.sh
@@ -242,8 +280,13 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: build
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -260,6 +303,10 @@ jobs:
           persist-credentials: false
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v8.24.1
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.24.1
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v8.24.1
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -302,6 +349,9 @@ jobs:
 
   community_shared_UI_configuration:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: >
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
@@ -325,6 +375,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.24.1
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v8.24.1
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -343,7 +397,7 @@ jobs:
       - name: Tag Docker image
         run: |
           docker images
-          docker image tag alfresco/alfresco-governance-repository-community-base:$(docker images | grep '^alfresco/alfresco-governance-repository-community-base ' | head -1 | awk '{print $2}') alfresco/alfresco-governance-repository-community-base:latest
+          docker image tag alfresco/alfresco-governance-repository-community-base:$(docker images --format "{{.Repository}}:{{.Tag}}" | grep '^alfresco/alfresco-governance-repository-community-base:' | head -1 | cut -d: -f2) alfresco/alfresco-governance-repository-community-base:latest
           docker images
       - name: "Install Firefox 43.0.1"
         run: |
@@ -384,7 +438,13 @@ jobs:
 
   enterprise_shared_UI_configuration:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
+      (
       (!contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]') &&
       (!contains(github.event.head_commit.message, '[force') &&
@@ -398,6 +458,7 @@ jobs:
       || inputs.commitMessage == '[ags]'))
       ||
       (github.event_name == 'pull_request' && (github.base_ref == 'master' || startsWith(github.base_ref, 'release/')))
+      )
     needs: build
     strategy:
       fail-fast: false
@@ -411,7 +472,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Free disk space
+        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v8.24.1
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v8.24.1
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -424,8 +491,8 @@ jobs:
             rm -rf ~/.config/google-chrome
             rm -rf ~/.cache/google-chrome
             wget ${{ env.CHROME_DOWNLOAD_URL }}/google-chrome-stable_${{ env.CHROME_VERSION }}_amd64.deb
-            sudo apt-get install libu2f-udev
-            sudo dpkg -i google-chrome-stable_${{ env.CHROME_VERSION }}_amd64.deb
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ./google-chrome-stable_${{ env.CHROME_VERSION }}_amd64.deb
             sudo apt-mark hold google-chrome-stable
             google-chrome --version
             sudo apt-mark showhold | grep google-chrome-stable
@@ -450,11 +517,12 @@ jobs:
       - name: Tag Docker image
         run: |
           docker images
-          docker image tag alfresco/alfresco-governance-repository-enterprise-base:$(docker images | grep '^alfresco/alfresco-governance-repository-enterprise-base ' | head -1 | awk '{print $2}') alfresco/alfresco-governance-repository-enterprise-base:latest
+          docker image tag alfresco/alfresco-governance-repository-enterprise-base:$(docker images --format "{{.Repository}}:{{.Tag}}" | grep '^alfresco/alfresco-governance-repository-enterprise-base:' | head -1 | cut -d: -f2) alfresco/alfresco-governance-repository-enterprise-base:latest
           docker images
       - name: Start Alfresco
         if: env.S3_BUCKET_PREFIX != ''
         run: |
+          df -h
           if [ ${{ matrix.test }} == 'wormTestSuite' ]; then echo "Starting Alfresco with WORM support"
             amps/ags/ci/scripts/create-worm-bucket.sh
             amps/ags/ci/scripts/start-compose.sh amps/ags/rm-enterprise/rm-enterprise-share/docker-compose-worm-support-ui.yml
