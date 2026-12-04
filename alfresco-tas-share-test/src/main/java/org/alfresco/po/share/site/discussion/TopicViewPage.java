@@ -1,8 +1,11 @@
 package org.alfresco.po.share.site.discussion;
 
+import java.util.List;
 import org.alfresco.po.share.DeleteDialog;
 import org.alfresco.po.share.site.SiteCommon;
 import org.openqa.selenium.By;
+import org.openqa.selenium.NoSuchElementException;
+import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 
@@ -14,8 +17,8 @@ public class TopicViewPage extends SiteCommon<TopicViewPage>
     private final By insertMenuButton = By.xpath("//button[descendant-or-self::*[text()='Insert']]");
     private final By cancelButton = By.cssSelector("button[id$='cancel-button']");
     private final By addReplyHeader = By.xpath("//div[contains(text(), 'Add Reply')]");
-    private final By replyBoxMenu = By.className("mce-menu");
-    private final By replyBoxMenuItem = By.className("mce-text");
+    private final By replyBoxMenu = By.cssSelector(".mce-menu, .tox-menu");
+    private final By replyBoxMenuItem = By.cssSelector(".mce-text, .tox-collection__item-label");
     private final By replyLink = By.cssSelector(".onAddReply>a");
     private final By content = By.className("content");
     private final By status = By.className("nodeStatus");
@@ -326,10 +329,8 @@ public class TopicViewPage extends SiteCommon<TopicViewPage>
 
     public InsertLinkPopUp selectOptionFromInsertMenu(String option)
     {
-        waitInSeconds(3);
-        findElement(insertMenuButton).click();
-        WebElement insertMenu = waitUntilElementIsVisible(replyBoxMenu);
-        findFirstElementWithValue(insertMenu.findElements(replyBoxMenuItem), option).click();
+        clickElement(waitUntilElementIsVisible(insertMenuButton));
+        clickElement(waitForInsertOption(option));
         return new InsertLinkPopUp(webDriver);
     }
 
@@ -359,14 +360,44 @@ public class TopicViewPage extends SiteCommon<TopicViewPage>
 
     public void selectOptionFromInsertMenus(String option)
     {
-        waitInSeconds(3);
-        findElement(insertMenuButton).click();
-        findFirstElementWithValue(findElements(replyBoxMenuItem), option).click();
+        clickElement(waitUntilElementIsVisible(insertMenuButton));
+        clickElement(waitForInsertOption(option));
     }
 
     public void refreshPage()
     {
         refresh();
         waitInSeconds(3);
+    }
+
+    private WebElement waitForInsertOption(String option)
+    {
+        try
+        {
+            return setWaitingTime(getDefaultProperties().getExplicitWait(),
+                getDefaultProperties().getPollingTimeInMillis()).until(driver -> {
+                    List<WebElement> menus = findElements(replyBoxMenu);
+                    for (WebElement menu : menus)
+                    {
+                        if (!menu.isDisplayed())
+                        {
+                            continue;
+                        }
+                        WebElement matchedOption = findFirstElementWithValue(menu.findElements(replyBoxMenuItem), option);
+                        if (matchedOption != null && matchedOption.isDisplayed())
+                        {
+                            return matchedOption;
+                        }
+                    }
+
+                    WebElement matchedOption = findFirstElementWithValue(findElements(replyBoxMenuItem), option);
+                    return (matchedOption != null && matchedOption.isDisplayed()) ? matchedOption : null;
+                });
+        }
+        catch (TimeoutException timeoutException)
+        {
+            throw new NoSuchElementException(String.format("Insert option '%s' was not found", option),
+                timeoutException);
+        }
     }
 }
