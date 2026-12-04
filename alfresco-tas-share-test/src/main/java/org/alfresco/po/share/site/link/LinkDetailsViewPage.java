@@ -162,13 +162,40 @@ public class LinkDetailsViewPage extends SiteCommon<LinkDetailsViewPage>
 
     public List<String> getCommentsList()
     {
-        List<String> comments = new ArrayList<>();
-        waitInSeconds(3);
-        for (WebElement comment : waitUntilElementsAreVisible(commentsList))
-        {
-            comments.add(comment.getText());
-        }
-        return comments;
+        final List<String>[] previousComments = new List[]{new ArrayList<>()};
+        final int[] stableCommentsPolls = {0};
+        final int[] stableNoCommentsPolls = {0};
+
+        return setWaitingTime(getDefaultProperties().getExplicitWait(), getDefaultProperties().getPollingTimeInMillis())
+            .until(driver -> {
+                List<String> comments = getVisibleCommentTexts();
+                if (!comments.isEmpty())
+                {
+                    stableNoCommentsPolls[0] = 0;
+                    if (comments.equals(previousComments[0]))
+                    {
+                        stableCommentsPolls[0]++;
+                    }
+                    else
+                    {
+                        previousComments[0] = comments;
+                        stableCommentsPolls[0] = 0;
+                    }
+                    return stableCommentsPolls[0] >= 1 ? comments : null;
+                }
+
+                previousComments[0] = new ArrayList<>();
+                stableCommentsPolls[0] = 0;
+
+                if (isElementDisplayed(noComment))
+                {
+                    stableNoCommentsPolls[0]++;
+                    return stableNoCommentsPolls[0] >= 2 ? comments : null;
+                }
+
+                stableNoCommentsPolls[0] = 0;
+                return null;
+            });
     }
 
     public WebElement selectCommentDetailsRow(String commentTitle)
@@ -271,12 +298,36 @@ public class LinkDetailsViewPage extends SiteCommon<LinkDetailsViewPage>
 
     public void editComment(String comment)
     {
+        List<String> previousComments = new ArrayList<>(getVisibleCommentTexts());
         switchTo().frame(findElement(commentContentIEditframe));
         WebElement editable = switchTo().activeElement();
         clickElement(editable);
         editable.sendKeys(comment);
         switchTo().defaultContent();
         clickElement(saveButton);
+
+        setWaitingTime(getDefaultProperties().getExplicitWait(), getDefaultProperties().getPollingTimeInMillis())
+            .until(driver -> {
+                if (isElementDisplayed(commentContentIEditframe))
+                {
+                    return false;
+                }
+                List<String> updatedComments = getVisibleCommentTexts();
+                return updatedComments.contains(comment) && !updatedComments.equals(previousComments);
+            });
+    }
+
+    private List<String> getVisibleCommentTexts()
+    {
+        List<String> comments = new ArrayList<>();
+        for (WebElement comment : findElements(commentsList))
+        {
+            if (comment.isDisplayed())
+            {
+                comments.add(comment.getText());
+            }
+        }
+        return comments;
     }
 
     public boolean isTagDisplayedInTagsList(String tag)
