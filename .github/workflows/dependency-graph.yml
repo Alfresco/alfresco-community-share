@@ -1,0 +1,31 @@
+name: "Load Dependency Graph"
+
+on:
+  push:
+    branches:
+      - "master"
+      - "release/25.N"
+      - "release/23.N"
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  scan-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@4830389c264afb68f5a973a080492f9670abda96 # v19.20.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-dependency-scan@4830389c264afb68f5a973a080492f9670abda96 # v19.20.0
+        with:
+          java-version: '21'
+          maven-version: '3.9.9'
+          maven-args: -Dscopes=compile,runtime -Pags
+          maven-settings-path: ".ci.settings.xml"
