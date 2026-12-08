@@ -22,8 +22,6 @@ permissions:
 
 env:
   HOSTED_ZONE: dev.envalfresco.com
-  MAVEN_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
-  MAVEN_USERNAME: ${{ secrets.NEXUS_USERNAME }}
   QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
   QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
   DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
@@ -50,7 +48,7 @@ env:
   GITHUB_ACTIONS_DEPLOY_TIMEOUT: 120
   SRCCLR_API_TOKEN: ${{ secrets.SRCCLR_API_TOKEN }}
   CHROME_VERSION: "132.0.6834.159-1"
-  CHROME_DOWNLOAD_URL: "https://mirror.cs.uchicago.edu/google-chrome/pool/main/g/google-chrome-stable"
+  CHROME_SHA256: "955bbbe5bfc2c210eced0c8faf5bc4aca4640af63b33f7480a4c2fc0b449e6e6"
 
 jobs:
   lint:
@@ -60,10 +58,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
+        with:
+          python-version: "3.12"
 
   build:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[no build]') &&
       inputs.commitMessage != '[no build]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -85,6 +90,10 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - name: "Init"
         run: bash scripts/ci/init.sh
@@ -110,7 +119,12 @@ jobs:
   veracode_sast_share:
     name: "Pipeline SAST Scan  - Share"
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       (github.ref_name == 'master' || startsWith(github.ref_name, 'release/') || github.event_name == 'pull_request') &&
       github.actor != 'dependabot[bot]' &&
       !contains(github.event.head_commit.message, '[skip tests]')
@@ -130,6 +144,10 @@ jobs:
       - name: "Init"
         run: bash scripts/ci/init.sh
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: "Build"
         timeout-minutes: ${{ fromJSON(env.GITHUB_ACTIONS_DEPLOY_TIMEOUT) }}
         env:
@@ -195,8 +213,13 @@ jobs:
   unit_tests:
     name: "Unit tests"
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: build
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -221,6 +244,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - name: "Init"
         run: bash scripts/ci/init.sh
@@ -242,8 +269,13 @@ jobs:
   ags_unit_tests:
     name: "AGS Unit tests"
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: build
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -268,6 +300,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - name: "Init"
         run: bash scripts/ci/init.sh
@@ -289,8 +325,13 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     needs: build
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -315,6 +356,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -359,7 +404,12 @@ jobs:
 
   community_shared_UI_configuration:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
       !contains(github.event.head_commit.message, '[force') &&
@@ -391,6 +441,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -452,7 +506,13 @@ jobs:
 
   enterprise_shared_UI_configuration:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     if: >
+      (!github.event.pull_request ||
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name) &&
+      (
       (!contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]') &&
       (!contains(github.event.head_commit.message, '[force') &&
@@ -466,6 +526,7 @@ jobs:
       || inputs.commitMessage == '[ags]'))
       ||
       (github.event_name == 'pull_request' && (github.base_ref == 'master' || startsWith(github.base_ref, 'release/')))
+      )
     needs: build
     strategy:
       fail-fast: false
@@ -489,23 +550,17 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@ac0009fd55b474dbf50864caa4f9da36a41e5ffe # v18.21.2
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: 3.x
       - name: Install google chrome version
-        run: |
-            sudo apt-get purge -y google-chrome-stable || true
-            sudo apt-get autoremove -y
-            rm -rf ~/.config/google-chrome
-            rm -rf ~/.cache/google-chrome
-            wget -q ${{ env.CHROME_DOWNLOAD_URL }}/google-chrome-stable_${{ env.CHROME_VERSION }}_amd64.deb
-            sudo apt-get update
-            sudo apt-get install -y ./google-chrome-stable_${{ env.CHROME_VERSION }}_amd64.deb
-            sudo apt-mark hold google-chrome-stable
-            google-chrome --version
-            sudo apt-mark showhold | grep google-chrome-stable
+        run: bash scripts/ci/install_chrome.sh
 
       - name: "Init"
         run: bash scripts/ci/init.sh
