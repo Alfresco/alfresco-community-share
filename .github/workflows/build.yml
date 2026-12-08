@@ -45,6 +45,7 @@ env:
   AGS_AWS_SECRET_ACCESS_KEY: ${{ secrets.AGS_AWS_SECRET_ACCESS_KEY }}
   GITHUB_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
   GITHUB_ACTIONS_DEPLOY_TIMEOUT: 120
+  GITHUB_ACTIONS_UI_TESTS_TIMEOUT: 45
   SRCCLR_API_TOKEN: ${{ secrets.SRCCLR_API_TOKEN }}
 
 jobs:
@@ -321,12 +322,13 @@ jobs:
         run: bash ./scripts/ci/cleanup_cache.sh
 
 
-  test:
+  build_docker_image:
+    name: "Build Test Artifact - Docker Image"
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
-    needs: build
+    needs: lint
     if: >
       !contains(github.event.head_commit.message, '[skip tests]') &&
       inputs.commitMessage != '[skip tests]' &&
@@ -334,10 +336,6 @@ jobs:
       inputs.commitMessage != '[force'
       &&
       github.event.repository.fork==false
-    strategy:
-      fail-fast: false
-      matrix:
-        test: [ user, user-and-site-dashboard, admin-tools, admin-console ,content-actions, content-filters, user-dashboard, userRolesAndPermissions, applying-rules, searching1, searching2, alfresco-content1, alfresco-content2, alfresco-content-and-site-features, task-and-workflows, site, site-dashboard, sitesFeatures-calendar, site-members, sitesFeatures-dataLists, sitesFeatures ]
     steps:
       - name: "Generate GitHub App token"
         id: app-token
@@ -375,20 +373,118 @@ jobs:
           export TAG_NAME="latest"
           bash scripts/ci/create_swap.sh "5"
           bash scripts/ci/build.sh
+      - name: Save Docker images
+        run: |
+          docker images
+          mkdir -p docker-images
+          docker save -o docker-images/alfresco-share.tar $(docker images --format "{{.Repository}}:{{.Tag}}" | grep -E "alfresco.*share|alfresco.*governance" | grep -v "<none>" | tr '\n' ' ')
+          ls -lh docker-images
+      - name: Archive Maven repository
+        run: |
+          mkdir -p maven-repository
+          # pigz compresses in parallel; output is plain gzip so consumers can keep using tar -xzf
+          tar -I "$(command -v pigz || echo gzip) -1" -cf maven-repository/m2-repository.tar.gz -C "${HOME}/.m2" repository
+          ls -lh maven-repository
+      - name: Upload Docker images as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-images
+          path: docker-images/
+          retention-days: 1
+      - name: Upload Maven repository as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-repository
+          path: maven-repository/m2-repository.tar.gz
+          # already gzipped, re-compressing only costs time
+          compression-level: 0
+          retention-days: 1
+
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    needs: build_docker_image
+    if: >
+      !contains(github.event.head_commit.message, '[skip tests]') &&
+      inputs.commitMessage != '[skip tests]' &&
+      !contains(github.event.head_commit.message, '[force') &&
+      inputs.commitMessage != '[force'
+      &&
+      github.event.repository.fork==false
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [ user, user-and-site-dashboard, admin-tools, admin-console ,content-actions, content-filters, user-dashboard, userRolesAndPermissions, applying-rules-part1, applying-rules-part2, applying-rules-part3, searching1, searching2, alfresco-content1-part1, alfresco-content1-part2, alfresco-content2, alfresco-content-and-site-features-part1, alfresco-content-and-site-features-part2, alfresco-content-and-site-features-part3, alfresco-content-and-site-features-part4, task-and-workflows, site-part1, site-part2, site-dashboard, sitesFeatures-calendar, site-members-part1, site-members-part2, site-members-part3, sitesFeatures-dataLists, sitesFeatures ]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+      - name: "Authenticate to the Maven repository"
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.x
+      - name: "Prepare before Test"
+        run: |
+          pip3 install requests pytest==6.2.4 pytest-testinfra==6.3.0 jmespath==0.10.0
+      - name: Download Maven repository
+        uses: actions/download-artifact@v4
+        with:
+          name: maven-repository
+          path: maven-repository/
+      - name: Restore Maven repository
+        run: |
+          mkdir -p "${HOME}/.m2"
+          tar -xzf maven-repository/m2-repository.tar.gz -C "${HOME}/.m2"
+          rm -rf maven-repository
+      - name: Download Docker images
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+          path: docker-images/
+      - name: Load Docker images
+        run: |
+          docker load -i docker-images/alfresco-share.tar
+          rm -rf docker-images
+          docker images
+          bash scripts/ci/create_swap.sh "5"
+      - name: Login to container registries
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+          QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
+        run: |
+          if [ -n "${DOCKERHUB_USERNAME}" ] && [ -n "${DOCKERHUB_PASSWORD}" ]; then
+            echo "${DOCKERHUB_PASSWORD}" | docker login -u="${DOCKERHUB_USERNAME}" --password-stdin
+          else
+            echo "DockerHub credentials not provided - skipping DockerHub login."
+          fi
+          if [ -n "${QUAY_USERNAME}" ] && [ -n "${QUAY_PASSWORD}" ]; then
+            echo "${QUAY_PASSWORD}" | docker login -u="${QUAY_USERNAME}" --password-stdin quay.io
+          else
+            echo "Quay.io credentials not provided - skipping quay.io login."
+          fi
       - name: Start Alfresco
         run: bash amps/ags/ci/scripts/startAlfresco.sh packaging/docker/docker-compose
       - name: Wait for Alfresco to start
         run: |
           bash amps/ags/ci/scripts/waitForAlfrescoToStart.sh
           sudo free -m -t
+      # Failed tests are retried per test by TestNG RetryAnalyzer, so the whole suite is not re-run here
       - name: Run ${{ matrix.test }} Test
-        uses: nick-fields/retry@v2
-        with:
-          timeout_minutes: ${{ fromJSON(env.GITHUB_ACTIONS_DEPLOY_TIMEOUT) }}
-          max_attempts: 3
-          retry_wait_seconds: 60
-          retry_on: error
-          command: bash scripts/ci/execute_share_web_docker.sh "${{ matrix.test }}-tests.xml" -Dgroups=SharePriority1 -DexcludedGroups=bug,tobefixed
+        timeout-minutes: ${{ fromJSON(env.GITHUB_ACTIONS_UI_TESTS_TIMEOUT) }}
+        run: bash scripts/ci/execute_share_web_docker.sh "${{ matrix.test }}-tests.xml" -Dgroups=SharePriority1 -DexcludedGroups=bug,tobefixed
       - name: "Upload artifacts"
         if: always()
         uses: actions/upload-artifact@v4
@@ -417,23 +513,15 @@ jobs:
       &&
       (contains(github.event.head_commit.message, '[community ags]') ||
       inputs.commitMessage == '[community ags]')
-    needs: build
+    needs: build_docker_image
     strategy:
       fail-fast: false
       matrix:
         test: [ communitySmokeRMSite, communityLevel2Tests, communityL2AuditRulesDashboardNodeBrowserTests ]
     steps:
-      - name: "Generate GitHub App token"
-        id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ vars.GH_APP_ENGINEERING_RO_CLIENT_ID }}
-          private-key: ${{ secrets.GH_APP_ENGINEERING_RO_PRIVATE_KEY }}
-          owner: Alfresco
-          repositories: alfresco-enterprise-share,alfresco-enterprise-repo
       - uses: actions/checkout@v4
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
           java-version: ${{ env.JAVA_VERSION }}
@@ -448,16 +536,31 @@ jobs:
           python-version: 3.x
       - name: "Init"
         run: bash scripts/ci/init.sh
+      # Restore the SNAPSHOT artifacts installed by build_docker_image, needed to resolve the RM automation modules
+      - name: Download Maven repository
+        uses: actions/download-artifact@v4
+        with:
+          name: maven-repository
+          path: maven-repository/
+      - name: Restore Maven repository
+        run: |
+          mkdir -p "${HOME}/.m2"
+          tar -xzf maven-repository/m2-repository.tar.gz -C "${HOME}/.m2"
+          rm -rf maven-repository
       - name: "Prepare before Test"
         run: |
           pip3 install requests pytest==6.2.4 pytest-testinfra==6.3.0 jmespath==0.10.0
-      - name: Build Docker image
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+      - name: Download Docker images
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+          path: docker-images/
+      - name: Load Docker images
         run: |
-          export TAG_NAME="latest"
+          docker load -i docker-images/alfresco-share.tar
+          rm -rf docker-images
+          docker images
           bash scripts/ci/create_swap.sh "5"
-          bash scripts/ci/build.sh
       - name: Tag Docker image
         run: |
           docker images
@@ -479,14 +582,10 @@ jobs:
           bash amps/ags/ci/scripts/startAlfresco.sh amps/ags/rm-community/rm-community-share
           bash amps/ags/ci/scripts/waitForAlfrescoToStart.sh
           sudo free -m -t
+      # Failed tests are retried per test by TestNG RetryAnalyzer, so the whole suite is not re-run here
       - name: Run tests
-        uses: nick-fields/retry@v2
-        with:
-          timeout_minutes: ${{ fromJSON(env.GITHUB_ACTIONS_DEPLOY_TIMEOUT) }}
-          max_attempts: 3
-          retry_wait_seconds: 60
-          retry_on: error
-          command: xvfb-run --server-args="-screen 0 1920x1080x24" mvn -B test -pl :alfresco-governance-services-automation-ui -Pags -Dskip.automationtests=false -DsuiteXmlFile=${{ matrix.test }}.xml -Dshare.url=$SHARE_URL -Dalfresco.url=$ALFRESCO_URL $WEBDRIVER_ARGUMENTS
+        timeout-minutes: ${{ fromJSON(env.GITHUB_ACTIONS_UI_TESTS_TIMEOUT) }}
+        run: xvfb-run --server-args="-screen 0 1920x1080x24" mvn -B test -pl :alfresco-governance-services-automation-ui -Pags -Dskip.automationtests=false -DsuiteXmlFile=${{ matrix.test }}.xml -Dshare.url=$SHARE_URL -Dalfresco.url=$ALFRESCO_URL $WEBDRIVER_ARGUMENTS
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -520,11 +619,11 @@ jobs:
       || inputs.commitMessage == '[ags]'))
       ||
       (github.event_name == 'pull_request' && (github.base_ref == 'master' || startsWith(github.base_ref, 'release/')))
-    needs: build
+    needs: build_docker_image
     strategy:
       fail-fast: false
       matrix:
-        test: [ communityLevel2Tests, communityL2AuditRulesDashboardNodeBrowserTests, enterpriseLevel2Tests, enterpriseLevel2ClassificationTests, enterpriseRecordsClassificationTests, enterpriseFoldersClassificationTests, enterpriseDocumentsClassificationTests, enterpriseSecurityMarksTests, wormTestSuite ]
+        test: [ communityLevel2Tests, communityL2AuditRulesDashboardNodeBrowserTests, enterpriseLevel2Tests, enterpriseLevel2ClassificationTests, enterpriseRecordsClassificationTestsPart1, enterpriseRecordsClassificationTestsPart2, enterpriseFoldersClassificationTestsPart1, enterpriseFoldersClassificationTestsPart2, enterpriseDocumentsClassificationTestsPart1, enterpriseDocumentsClassificationTestsPart2, enterpriseSecurityMarksTestsPart1, enterpriseSecurityMarksTestsPart2, wormTestSuite ]
     env:
       S3_BUCKET_PREFIX: ${{ vars.S3_BUCKET_PREFIX }}
       S3_BUCKET_NAME: ${{ vars.S3_BUCKET_PREFIX }}-${{ github.run_number }}
@@ -535,17 +634,9 @@ jobs:
       WEBDRIVER_ARGUMENTS: '-Dwebdriver.local.grid=false -Dwebdriver.browser=RemoteFireFox -Dorg.alfresco.rm.timeout_seconds.MEDIUM=30'
       SELENIUM_IMAGE: selenium/standalone-firefox:2.53.1
     steps:
-      - name: "Generate GitHub App token"
-        id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ vars.GH_APP_ENGINEERING_RO_CLIENT_ID }}
-          private-key: ${{ secrets.GH_APP_ENGINEERING_RO_PRIVATE_KEY }}
-          owner: Alfresco
-          repositories: alfresco-enterprise-share,alfresco-enterprise-repo
       - uses: actions/checkout@v4
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
       - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -561,6 +652,17 @@ jobs:
           python-version: 3.x
       - name: "Init"
         run: bash scripts/ci/init.sh
+      # Restore the SNAPSHOT artifacts installed by build_docker_image, needed to resolve the RM automation modules
+      - name: Download Maven repository
+        uses: actions/download-artifact@v4
+        with:
+          name: maven-repository
+          path: maven-repository/
+      - name: Restore Maven repository
+        run: |
+          mkdir -p "${HOME}/.m2"
+          tar -xzf maven-repository/m2-repository.tar.gz -C "${HOME}/.m2"
+          rm -rf maven-repository
       - name: "Prepare before Test"
         run: |
           pip3 install requests pytest==6.2.4 pytest-testinfra==6.3.0 jmespath==0.10.0
@@ -570,18 +672,31 @@ jobs:
           aws-access-key-id: ${{ secrets.AGS_AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AGS_AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.S3_BUCKET_REGION }}
-      - name: Build Docker image
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+      - name: Download Docker images
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+          path: docker-images/
+      - name: Load Docker images
         run: |
-          export TAG_NAME="latest"
+          docker load -i docker-images/alfresco-share.tar
+          rm -rf docker-images
+          docker images
           bash scripts/ci/create_swap.sh "5"
-          bash scripts/ci/build.sh
       - name: Tag Docker image
         run: |
           docker images
           docker image tag alfresco/alfresco-governance-repository-enterprise-base:$(docker images --format "{{.Repository}}:{{.Tag}}" | grep '^alfresco/alfresco-governance-repository-enterprise-base:' | head -1 | cut -d: -f2) alfresco/alfresco-governance-repository-enterprise-base:latest
           docker images
+      - name: Download S3 Connector AMP for WORM tests
+        # Needed by the WORM compose file, which builds its repository image from target/.
+        if: matrix.test == 'wormTestSuite'
+        run: |
+          S3_CONNECTOR_VERSION=$(mvn help:evaluate -f amps/ags/rm-enterprise/rm-enterprise-share/pom.xml -Dexpression=s3connector.version -q -DforceStdout)
+          mvn -B dependency:copy \
+            -Dartifact=org.alfresco.integrations:alfresco-s3-connector:${S3_CONNECTOR_VERSION}:amp \
+            -DoutputDirectory=amps/ags/rm-enterprise/rm-enterprise-share/target
+          ls -la amps/ags/rm-enterprise/rm-enterprise-share/target/alfresco-s3-connector-*.amp
       - name: Start Alfresco
         if: env.S3_BUCKET_PREFIX != ''
         run: |
@@ -623,14 +738,10 @@ jobs:
           echo "Selenium hub did not become available within 300s." >&2
           docker logs selenium >&2 || true
           exit 1
+      # Failed tests are retried per test by TestNG RetryAnalyzer, so the whole suite is not re-run here
       - name: Run tests
-        uses: nick-fields/retry@v2
-        with:
-          timeout_minutes: ${{ fromJSON(env.GITHUB_ACTIONS_DEPLOY_TIMEOUT) }}
-          max_attempts: 3
-          retry_wait_seconds: 60
-          retry_on: error
-          command: mvn -B test -pl :alfresco-governance-services-automation-ui -Pags -Dskip.automationtests=false -DsuiteXmlFile=${{ matrix.test }}.xml -Dshare.url=$SHARE_URL -Dgroups=sanity -DexcludedGroups=needsAttention,bug -Dalfresco.url=$ALFRESCO_URL $WEBDRIVER_ARGUMENTS
+        timeout-minutes: ${{ fromJSON(env.GITHUB_ACTIONS_UI_TESTS_TIMEOUT) }}
+        run: mvn -B test -pl :alfresco-governance-services-automation-ui -Pags -Dskip.automationtests=false -DsuiteXmlFile=${{ matrix.test }}.xml -Dshare.url=$SHARE_URL -Dgroups=sanity -DexcludedGroups=needsAttention,bug -Dalfresco.url=$ALFRESCO_URL $WEBDRIVER_ARGUMENTS
       - name: Selenium logs
         if: always()
         run: docker logs selenium || true

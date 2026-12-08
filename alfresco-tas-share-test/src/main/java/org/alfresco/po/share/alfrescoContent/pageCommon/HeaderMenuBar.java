@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.alfresco.po.share.site.DocumentLibraryPage;
 import org.alfresco.po.share.site.SiteCommon;
 import org.openqa.selenium.By;
+import org.openqa.selenium.NoSuchElementException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.FindBy;
@@ -99,14 +100,17 @@ public class HeaderMenuBar extends SiteCommon<HeaderMenuBar>
     }
     public void click_SelectOption(String option_Name)
     {
-        List<WebElement> optionList = findElements(select_OptionsList);
+        // Wait for the dropdown to render; reading it immediately can return no visible options and silently click nothing
+        List<WebElement> optionList = waitUntilElementsAreVisible(select_OptionsList);
         for (WebElement webElement : optionList)
         {
             if (webElement.getText().contains(option_Name))
             {
-                webElement.click();
+                clickElement(webElement);
+                return;
             }
         }
+        throw new NoSuchElementException("Select menu option '" + option_Name + "' was not found");
 
     }
 }
