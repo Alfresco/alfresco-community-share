@@ -15,12 +15,55 @@ on:
       - "release/**"
   schedule:
     - cron: '0 13 * * *' # 18:30 IST nightly
+  # Release branches call this workflow from their own build.yml (ACS-13098), passing every setting below. Master passes
+  # none and uses .github/ci/defaults.yml; on a release branch a setting it does not pass means "none" (see
+  # .github/ci/resolve-ci-config.sh).
   workflow_call:
     inputs:
       commitMessage:
         description: Enter the Commit Message
         required: false
         default: ''
+        type: string
+      java-version:
+        description: JDK version, for example "21"
+        required: false
+        type: string
+      chrome-version:
+        description: Google Chrome version for the AGS enterprise UI tests; empty installs none
+        required: false
+        type: string
+      chrome-sha256:
+        description: SHA-256 of chrome-linux64.zip for chrome-version
+        required: false
+        type: string
+      ags-ui-selenium-image:
+        description: Selenium container image for the AGS enterprise UI tests; empty runs the browser on the runner
+        required: false
+        type: string
+      share-ui-excluded-groups:
+        description: Comma-separated TestNG groups the Share UI tests leave out
+        required: false
+        type: string
+      unit-tests:
+        description: Maven modules whose unit tests run (YAML or JSON list)
+        required: false
+        type: string
+      ags-unit-tests:
+        description: AGS Maven modules whose unit tests run (YAML or JSON list)
+        required: false
+        type: string
+      share-ui-tests:
+        description: Share UI suites, <name>-tests.xml (YAML or JSON list)
+        required: false
+        type: string
+      community-ags-ui-tests:
+        description: AGS community UI suites, <name>.xml (YAML or JSON list)
+        required: false
+        type: string
+      enterprise-ags-ui-tests:
+        description: AGS enterprise UI suites, <name>.xml (YAML or JSON list)
+        required: false
         type: string
   workflow_dispatch:
     inputs:
@@ -29,7 +72,6 @@ on:
         required: true
         type: string
 env:
-  JAVA_VERSION: "21"
   HOSTED_ZONE: dev.envalfresco.com
   BRANCH_NAME: ${{ github.ref_name }}
   S3_BUCKET_REGION: "us-east-1"
@@ -39,9 +81,6 @@ env:
   WEBDRIVER_ARGUMENTS: '-Dwebdriver.local.grid=true -Dwebdriver.browser=RemoteFireFox -Dwebdriver.localGrid=false -Dorg.alfresco.rm.timeout_seconds.MEDIUM=30'
   GITHUB_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
   GITHUB_ACTIONS_DEPLOY_TIMEOUT: 120
-  CHROME_VERSION: "133.0.6943.141-1"
-  # SHA-256 of chrome-linux64.zip published by Google for the pinned version
-  CHROME_SHA256: "0e51d229098b5c2330ec91190bae6e48bb5b8a5cff2e2593b03af573221816e1"
 
 jobs:
   commit_parser:
@@ -49,6 +88,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       title: ${{ steps.get-commit.outputs.COMMIT_MESSAGE }}
+      java-version: ${{ steps.ci-config.outputs.java-version }}
+      chrome-version: ${{ steps.ci-config.outputs.chrome-version }}
+      chrome-sha256: ${{ steps.ci-config.outputs.chrome-sha256 }}
+      ags-ui-selenium-image: ${{ steps.ci-config.outputs.ags-ui-selenium-image }}
+      share-ui-excluded-groups: ${{ steps.ci-config.outputs.share-ui-excluded-groups }}
+      unit-tests: ${{ steps.ci-config.outputs.unit-tests }}
+      ags-unit-tests: ${{ steps.ci-config.outputs.ags-unit-tests }}
+      share-ui-tests: ${{ steps.ci-config.outputs.share-ui-tests }}
+      community-ags-ui-tests: ${{ steps.ci-config.outputs.community-ags-ui-tests }}
+      enterprise-ags-ui-tests: ${{ steps.ci-config.outputs.enterprise-ags-ui-tests }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +108,33 @@ jobs:
         id: get-commit
         with:
           header-only: "true"
+      # Release branches run master's copy of the resolve script: check out this workflow's own source (the commit of
+      # the build.yml being run), not the calling branch's code.
+      - name: "Check out the CI scripts"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-logic
+          sparse-checkout: .github/ci
+          persist-credentials: false
+      - name: "Resolve CI configuration"
+        id: ci-config
+        env:
+          # Same ref: this branch runs its own CI (defaults apply). Different: a release branch runs master's CI.
+          CI_LOGIC_REF: ${{ job.workflow_ref }}
+          CODE_REF: ${{ github.ref }}
+          INPUT_JAVA_VERSION: ${{ inputs.java-version }}
+          INPUT_CHROME_VERSION: ${{ inputs.chrome-version }}
+          INPUT_CHROME_SHA256: ${{ inputs.chrome-sha256 }}
+          INPUT_AGS_UI_SELENIUM_IMAGE: ${{ inputs.ags-ui-selenium-image }}
+          INPUT_SHARE_UI_EXCLUDED_GROUPS: ${{ inputs.share-ui-excluded-groups }}
+          INPUT_UNIT_TESTS: ${{ inputs.unit-tests }}
+          INPUT_AGS_UNIT_TESTS: ${{ inputs.ags-unit-tests }}
+          INPUT_SHARE_UI_TESTS: ${{ inputs.share-ui-tests }}
+          INPUT_COMMUNITY_AGS_UI_TESTS: ${{ inputs.community-ags-ui-tests }}
+          INPUT_ENTERPRISE_AGS_UI_TESTS: ${{ inputs.enterprise-ags-ui-tests }}
+        run: bash .ci-logic/.github/ci/resolve-ci-config.sh
 
   lint:
     if: >-
@@ -74,7 +150,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: Pre-commit
         uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
 
@@ -139,7 +215,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
         uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -211,7 +287,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
         uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -291,7 +367,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    needs: [lint, test_run_check]
+    needs: [lint, test_run_check, commit_parser]
     if: ${{ !failure() && !cancelled() && needs.test_run_check.outputs.tests == 'true' }}
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
@@ -315,7 +391,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
         uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -359,8 +435,8 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    needs: [build, test_run_check]
-    if: ${{ !failure() && !cancelled() && needs.test_run_check.outputs.tests == 'true' }}
+    needs: [build, test_run_check, commit_parser]
+    if: ${{ !failure() && !cancelled() && needs.test_run_check.outputs.tests == 'true' && needs.commit_parser.outputs.unit-tests != '[]' }}
     env:
       QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
       QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
@@ -369,7 +445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        testModule: [ share, share-encryption, web-framework-commons ]
+        testModule: ${{ fromJSON(needs.commit_parser.outputs.unit-tests) }}
     steps:
       - name: "Generate GitHub App token"
         id: app-token
@@ -389,7 +465,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
         uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -420,8 +496,8 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    needs: [build, test_run_check]
-    if: ${{ !failure() && !cancelled() && needs.test_run_check.outputs.tests == 'true' }}
+    needs: [build, test_run_check, commit_parser]
+    if: ${{ !failure() && !cancelled() && needs.test_run_check.outputs.tests == 'true' && needs.commit_parser.outputs.ags-unit-tests != '[]' }}
     env:
       QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
       QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
@@ -430,7 +506,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        testModule: [ alfresco-governance-services-community-share, alfresco-governance-services-enterprise-share ]
+        testModule: ${{ fromJSON(needs.commit_parser.outputs.ags-unit-tests) }}
     steps:
       - name: "Generate GitHub App token"
         id: app-token
@@ -450,7 +526,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
         uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -480,11 +556,12 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    needs: [build_docker_image]
+    needs: [build_docker_image, commit_parser]
+    if: needs.commit_parser.outputs.share-ui-tests != '[]'
     strategy:
       fail-fast: false
       matrix:
-        test: [ user, admin-tools, admin-console ,content-actions, content-filters, user-dashboard, userRolesAndPermissions, applying-rules, searching1, searching2, alfresco-content1, alfresco-content2, alfresco-content-and-site-features, task-and-workflows, site, site-dashboard, sitesFeatures-calendar, site-members, sitesFeatures-dataLists, sitesFeatures ]
+        test: ${{ fromJSON(needs.commit_parser.outputs.share-ui-tests) }}
     steps:
       - name: "Generate GitHub App token"
         id: app-token
@@ -503,7 +580,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
         uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -552,7 +629,7 @@ jobs:
           retry_wait_seconds: 60
           retry_on: error
           warning_on_retry: true
-          command: bash scripts/ci/execute_share_web_docker.sh "${{ matrix.test }}-tests.xml" -Dgroups=SharePriority1 -DexcludedGroups=bug,tobefixed,tobedeleted,Abandoned
+          command: bash scripts/ci/execute_share_web_docker.sh "${{ matrix.test }}-tests.xml" -Dgroups=SharePriority1 -DexcludedGroups=${{ needs.commit_parser.outputs.share-ui-excluded-groups }}
       - name: Debug Allure Output
         run: |
           echo "Listing allure results:"
@@ -590,11 +667,12 @@ jobs:
       (
         contains(needs.commit_parser.outputs.title, '[community ags]') ||
         contains(inputs.commitMessage, '[community ags]')
-      )
+      ) &&
+      needs.commit_parser.outputs.community-ags-ui-tests != '[]'
     strategy:
       fail-fast: false
       matrix:
-        test: [ communitySmokeRMSite, communityLevel2Tests, communityL2AuditRulesDashboardNodeBrowserTests ]
+        test: ${{ fromJSON(needs.commit_parser.outputs.community-ags-ui-tests) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -603,7 +681,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
         uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -705,13 +783,17 @@ jobs:
         ) ||
         contains(needs.commit_parser.outputs.title, '[ags]') ||
         contains(inputs.commitMessage, '[ags]')
-      )
+      ) &&
+      needs.commit_parser.outputs.enterprise-ags-ui-tests != '[]'
     strategy:
       fail-fast: false
       matrix:
-        test: [communityLevel2Tests, communityL2AuditRulesDashboardNodeBrowserTests, enterpriseLevel2Tests, enterpriseLevel2ClassificationTests, enterpriseRecordsClassificationTests, enterpriseFoldersClassificationTests, enterpriseDocumentsClassificationTests, enterpriseSecurityMarksTests, enterpriseConsoleGuidesAndConfiguration]
+        test: ${{ fromJSON(needs.commit_parser.outputs.enterprise-ags-ui-tests) }}
     env:
       S3_BUCKET_PREFIX: ${{ vars.S3_BUCKET_PREFIX }}
+      S3_BUCKET_NAME: ${{ vars.S3_BUCKET_PREFIX }}-${{ github.run_number }}
+      S3_BUCKET2_NAME: ${{ vars.S3_BUCKET_PREFIX }}-worm-b2
+      SELENIUM_IMAGE: ${{ needs.commit_parser.outputs.ags-ui-selenium-image }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -722,7 +804,7 @@ jobs:
       - name: Setup Java
         uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
         uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
         with:
@@ -733,11 +815,29 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: 3.x
-      - name: Install pinned google chrome version
-        uses: ./.github/actions/install-pinned-chrome
+      # Local actions resolve against the calling branch's checkout, so take this one from this workflow's own commit
+      - name: "Check out the CI actions"
+        if: needs.commit_parser.outputs.chrome-version != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: ${{ env.CHROME_VERSION }}
-          sha256: ${{ env.CHROME_SHA256 }}
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-logic
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: Install pinned google chrome version
+        if: needs.commit_parser.outputs.chrome-version != ''
+        uses: ./.ci-logic/.github/actions/install-pinned-chrome
+        with:
+          version: ${{ needs.commit_parser.outputs.chrome-version }}
+          sha256: ${{ needs.commit_parser.outputs.chrome-sha256 }}
+      - name: "Configure AWS credentials"
+        if: matrix.test == 'wormTestSuite'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-access-key-id: ${{ secrets.AGS_AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AGS_AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.S3_BUCKET_REGION }}
       - name: "Init"
         env:
           QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
@@ -763,6 +863,18 @@ jobs:
           docker images
           docker image tag alfresco/alfresco-governance-repository-enterprise-base:$(docker images --format "{{.Repository}}:{{.Tag}}" | grep '^alfresco/alfresco-governance-repository-enterprise-base:' | head -1 | cut -d: -f2) alfresco/alfresco-governance-repository-enterprise-base:latest
           docker images
+      # Only branches whose WORM compose file mounts the S3 connector AMP declare s3connector.version
+      - name: "Download the S3 connector AMP"
+        if: matrix.test == 'wormTestSuite'
+        run: |
+          pom=amps/ags/rm-enterprise/rm-enterprise-share/pom.xml
+          version=$(mvn -B -q help:evaluate -f "$pom" -Dexpression=s3connector.version -DforceStdout || true)
+          if [[ "$version" =~ ^[0-9][A-Za-z0-9._-]*$ ]]; then
+            mvn -B dependency:copy -f "$pom" -Dartifact="org.alfresco.integrations:alfresco-s3-connector:${version}:amp" \
+              -DoutputDirectory=amps/ags/rm-enterprise/rm-enterprise-share/target
+          else
+            echo "s3connector.version is not set: nothing to download"
+          fi
       - name: Start Alfresco
         if: env.S3_BUCKET_PREFIX != ''
         run: |
@@ -774,15 +886,28 @@ jobs:
           fi
           amps/ags/ci/scripts/waitForAlfrescoToStart.sh
           free -m -t
+      # Older branches run the AGS UI tests against a Selenium container instead of a browser on the runner
+      - name: "Start Selenium"
+        if: env.SELENIUM_IMAGE != ''
+        run: |
+          docker run -d --name selenium --network host --shm-size=2g -e TZ=UTC -e SCREEN_WIDTH=1920 \
+            -e SCREEN_HEIGHT=1080 -e SCREEN_DEPTH=24 "$SELENIUM_IMAGE"
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:4444/wd/hub/status > /dev/null && exit 0
+            sleep 2
+          done
+          echo "Selenium did not start"; docker logs selenium; exit 1
       - name: Run tests
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        env:
+          WEBDRIVER_ARGUMENTS: ${{ env.SELENIUM_IMAGE == '' && env.WEBDRIVER_ARGUMENTS || '-Dwebdriver.local.grid=false -Dwebdriver.browser=RemoteFireFox -Dorg.alfresco.rm.timeout_seconds.MEDIUM=30' }}
         with:
           timeout_minutes: ${{ fromJSON(env.GITHUB_ACTIONS_DEPLOY_TIMEOUT) }}
           max_attempts: 3
           retry_wait_seconds: 60
           retry_on: error
           warning_on_retry: true
-          command: xvfb-run --server-args="-screen 0 1920x1080x24" mvn -B test -pl :alfresco-governance-services-automation-ui -Pags -Dskip.automationtests=false -DsuiteXmlFile=${{ matrix.test }}.xml -Dgroups=sanity -DexcludedGroups=needsAttention,bug -Dshare.url=$SHARE_URL -Dalfresco.url=$ALFRESCO_URL $WEBDRIVER_ARGUMENTS
+          command: ${{ env.SELENIUM_IMAGE == '' && 'xvfb-run --server-args="-screen 0 1920x1080x24" ' || '' }}mvn -B test -pl :alfresco-governance-services-automation-ui -Pags -Dskip.automationtests=false -DsuiteXmlFile=${{ matrix.test }}.xml -Dgroups=sanity -DexcludedGroups=needsAttention,bug -Dshare.url=$SHARE_URL -Dalfresco.url=$ALFRESCO_URL $WEBDRIVER_ARGUMENTS
       - name: Upload Allure Results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -808,6 +933,12 @@ jobs:
             share.log
       - name: Get logs
         run: bash amps/ags/ci/scripts/getLogs.sh
+      - name: "Get Selenium logs"
+        if: always() && env.SELENIUM_IMAGE != ''
+        run: docker logs selenium || true
+      - name: "Clean S3 buckets"
+        if: always() && matrix.test == 'wormTestSuite'
+        run: bash scripts/ci/cleanup.sh
 
   publish_test_results:
     name: Publish Test Results
@@ -927,6 +1058,8 @@ jobs:
 
       # Summary
       - name: Summarize Test Results
+        # Older release branches have no summary script
+        if: hashFiles('scripts/ci/summarize_test_results.py') != ''
         continue-on-error: true
         run: python3 scripts/ci/summarize_test_results.py
 

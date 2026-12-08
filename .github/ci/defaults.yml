@@ -1,0 +1,61 @@
+# Master's CI settings (ACS-13098). Used by resolve-ci-config.sh when master runs its own build.yml (never for release
+# branches: a setting their build.yml does not pass means "none"), and copied into a new release branch's build.yml by
+# setup-release-branch-ci.sh when the branch is cut.
+# Quote versions: YAML would turn 21.0 into 21.
+
+java-version: "21"
+
+# Google Chrome for the AGS enterprise UI tests, installed by .github/actions/install-pinned-chrome from GHCR (publish a
+# new version with upload-chrome-artifact.yml first). chrome-sha256 is the SHA-256 of its chrome-linux64.zip.
+chrome-version: "133.0.6943.141-1"
+chrome-sha256: "0e51d229098b5c2330ec91190bae6e48bb5b8a5cff2e2593b03af573221816e1"
+
+# Selenium container image for the AGS enterprise UI tests. Empty: the browser runs on the runner under xvfb.
+ags-ui-selenium-image: ""
+
+# TestNG groups the Share UI tests leave out
+share-ui-excluded-groups: "bug,tobefixed,tobedeleted,Abandoned"
+
+# Maven modules whose unit tests run (mvn test -pl <module>)
+unit-tests: [share, share-encryption, web-framework-commons]
+
+# AGS Maven modules whose unit tests run (mvn test -Pags -pl :<module>)
+ags-unit-tests: [alfresco-governance-services-community-share, alfresco-governance-services-enterprise-share]
+
+# Share UI suites: alfresco-tas-share-test suite <name>-tests.xml
+share-ui-tests:
+  - user
+  - admin-tools
+  - admin-console
+  - content-actions
+  - content-filters
+  - user-dashboard
+  - userRolesAndPermissions
+  - applying-rules
+  - searching1
+  - searching2
+  - alfresco-content1
+  - alfresco-content2
+  - alfresco-content-and-site-features
+  - task-and-workflows
+  - site
+  - site-dashboard
+  - sitesFeatures-calendar
+  - site-members
+  - sitesFeatures-dataLists
+  - sitesFeatures
+
+# AGS community UI suites (rm-automation-ui <name>.xml), run only with [community ags] in the commit title
+community-ags-ui-tests: [communitySmokeRMSite, communityLevel2Tests, communityL2AuditRulesDashboardNodeBrowserTests]
+
+# AGS enterprise UI suites (rm-automation-ui <name>.xml). wormTestSuite starts Alfresco with WORM support on S3.
+enterprise-ags-ui-tests:
+  - communityLevel2Tests
+  - communityL2AuditRulesDashboardNodeBrowserTests
+  - enterpriseLevel2Tests
+  - enterpriseLevel2ClassificationTests
+  - enterpriseRecordsClassificationTests
+  - enterpriseFoldersClassificationTests
+  - enterpriseDocumentsClassificationTests
+  - enterpriseSecurityMarksTests
+  - enterpriseConsoleGuidesAndConfiguration
