@@ -13,7 +13,7 @@
 
 <@markup id="html">
    <@uniqueIdDiv>
-      <#assign el=args.htmlid?js_string/>
+      <#assign el=args.htmlid?xhtml/>
       <div id="${el}-body" class="toolbar userprofile">
 
          <#-- LINKS -->

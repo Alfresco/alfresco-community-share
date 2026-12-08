@@ -1,4 +1,4 @@
-<#assign el=args.htmlid?js_string/>
+<#assign el=args.htmlid?xhtml/>
 <div id="${el}-body" class="theme-overlay hidden">
    <!-- Logo -->
    <#assign aboutConfig=config.scoped["Edition"]["login"]>
