@@ -200,4 +200,12 @@ public class EditPropertiesDialog extends BaseDialogComponent
         waitInSeconds(3);
         clickElement(allPropertiesButton);
     }
+
+    public void closeDialog()
+    {
+        if(isElementDisplayed(dialogTitle))
+        {
+            clickClose();
+        }
+    }
 }

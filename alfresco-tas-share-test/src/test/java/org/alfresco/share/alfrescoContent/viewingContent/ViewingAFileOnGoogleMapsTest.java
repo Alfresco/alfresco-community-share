@@ -113,7 +113,8 @@ public class ViewingAFileOnGoogleMapsTest extends BaseTest
             .clickAllPropertiesLink();
         editPropertiesDialog
             .setLongitudeLattitude(longitude, latitude);
-
+        //Edit dialog remains open after saving the "All properties..." edit page
+        editPropertiesDialog.closeDialog();
         log.info("Step 8: Click on View on Google Maps");
         documentLibraryPage
             .selectItemAction(fileToCheck.getName(), ItemActions.VIEW_ON_GOOGLE_MAPS);
