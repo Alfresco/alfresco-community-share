@@ -1227,6 +1227,9 @@ public class AIMSFilter implements Filter
      * We are keeping the original query params in the URI due to the OAuth2AuthorizationRequest reading at least the
      * action param.
      *
+     * The redirectUrl must be fully percent-encoded, otherwise its '&' splits it and only the first query param
+     * survives the login.
+     *
      * @param request
      * @param response
      * @throws IOException
@@ -1236,9 +1239,14 @@ public class AIMSFilter implements Filter
         String originalQueryString = request.getQueryString();
         String redirectUrl = request.getRequestURL().toString()
                 + (originalQueryString != null ? "?".concat(originalQueryString) : "");
-        UriComponents loginUri = UriComponentsBuilder.fromUriString(request.getContextPath() + SHARE_AIMS_LOGIN_PAGE).query(originalQueryString)
-                .queryParam("redirectUrl", Encode.forJava(redirectUrl)).build();
-        response.sendRedirect(loginUri.toUriString());
+
+        StringBuilder loginUri = new StringBuilder(request.getContextPath()).append(SHARE_AIMS_LOGIN_PAGE).append('?');
+        if (StringUtils.hasLength(originalQueryString))
+        {
+            loginUri.append(encodeComponentPreservingEncodedOctets(originalQueryString, "query")).append('&');
+        }
+        loginUri.append("redirectUrl=").append(UriUtils.encode(redirectUrl, StandardCharsets.UTF_8));
+        response.sendRedirect(Encode.forJava(loginUri.toString()));
     }
 
     /**

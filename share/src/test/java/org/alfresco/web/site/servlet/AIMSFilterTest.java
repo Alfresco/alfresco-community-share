@@ -36,6 +36,8 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -50,6 +52,7 @@ import jakarta.servlet.http.HttpSession;
 import org.alfresco.web.site.servlet.AIMSFilter.JwtAudienceValidator;
 import org.alfresco.web.site.servlet.config.AIMSConfig;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
@@ -63,6 +66,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.web.util.UriUtils;
 
 public class AIMSFilterTest
 {
@@ -713,5 +717,139 @@ public class AIMSFilterTest
         Method getJwtDecoder = AIMSFilter.class.getDeclaredMethod(methodName, ClientRegistration.class);
         getJwtDecoder.setAccessible(true);
         return (NimbusJwtDecoder) getJwtDecoder.invoke(filter, clientRegistration);
+    }
+
+    private static final String PRE_LOGIN_REQUEST_URL =
+        "http://localhost:8080/share/page/console/admin-console/application";
+
+    private static final String REDIRECT_URL_PARAM = "&redirectUrl=";
+
+    @Test
+    public void sendRedirectForPreLogin_shouldEncodeRedirectUrlWithMultipleQueryParams() throws Exception
+    {
+        String location = invokeSendRedirectForPreLogin(PRE_LOGIN_REQUEST_URL, "param1=value1&param2=value2");
+
+        assertEquals("/share/page/aims-login?param1=value1&param2=value2"
+                + "&redirectUrl=http%3A%2F%2Flocalhost%3A8080%2Fshare%2Fpage%2Fconsole%2Fadmin-console%2Fapplication"
+                + "%3Fparam1%3Dvalue1%26param2%3Dvalue2",
+            location);
+    }
+
+    @Test
+    public void sendRedirectForPreLogin_shouldEncodeRedirectUrlWithoutQueryString() throws Exception
+    {
+        String location = invokeSendRedirectForPreLogin(PRE_LOGIN_REQUEST_URL, null);
+
+        assertEquals("/share/page/aims-login"
+                + "?redirectUrl=http%3A%2F%2Flocalhost%3A8080%2Fshare%2Fpage%2Fconsole%2Fadmin-console%2Fapplication",
+            location);
+    }
+
+    @Test
+    public void sendRedirectForPreLogin_shouldHandleRawCurlyBracesEncodedOctetsAndPlusSign() throws Exception
+    {
+        String location = invokeSendRedirectForPreLogin(PRE_LOGIN_REQUEST_URL, "q={x}&s=TYPE%3A%22cm%22&p=a+b");
+
+        // Pass-through query: separators and existing octets are kept, raw curly braces are encoded.
+        // redirectUrl: fully encoded, so '%' and '+' survive the servlet container's single decode.
+        assertEquals("/share/page/aims-login?q=%7Bx%7D&s=TYPE%3A%22cm%22&p=a+b"
+                + "&redirectUrl=http%3A%2F%2Flocalhost%3A8080%2Fshare%2Fpage%2Fconsole%2Fadmin-console%2Fapplication"
+                + "%3Fq%3D%7Bx%7D%26s%3DTYPE%253A%2522cm%2522%26p%3Da%2Bb",
+            location);
+    }
+
+    @Test
+    public void sendRedirectForPreLogin_shouldNotAllowRedirectUrlToInjectHeadersOrMarkup() throws Exception
+    {
+        String location = invokeSendRedirectForPreLogin(PRE_LOGIN_REQUEST_URL,
+            "x=%0D%0ASet-Cookie:a=b&y=\"><script>alert(1)</script>");
+
+        String redirectUrlParam = location.substring(location.indexOf(REDIRECT_URL_PARAM) + REDIRECT_URL_PARAM.length());
+        assertFalse(redirectUrlParam.contains("&"));
+        assertFalse(location.contains("\r") || location.contains("\n"));
+        assertFalse(location.contains("<") || location.contains(">") || location.contains("\""));
+    }
+
+    @Test
+    public void preLoginAndPostLoginRedirect_shouldKeepAllQueryParams() throws Exception
+    {
+        assertRoundTrip("param1=value1&param2=value2", "param1=value1&param2=value2");
+        assertRoundTrip("latestApproved=true&chronicleId=1234567", "latestApproved=true&chronicleId=1234567");
+        // Repeated params: no value is lost (buildRedirectUrl groups values of the same name together)
+        assertRoundTrip("a=1&b=2&c=3&a=4", "a=1&a=4&b=2&c=3");
+        assertRoundTrip("q={x}&s=TYPE%3A%22cm%22&v=a%26b&p=a+b", "q=%7Bx%7D&s=TYPE%3A%22cm%22&v=a%26b&p=a+b");
+    }
+
+    @Test
+    public void preLoginAndPostLoginRedirect_shouldKeepDocumentLibraryFragment() throws Exception
+    {
+        String docLibUrl = "http://localhost:8080/share/page/site/swsdp/documentlibrary";
+        String fragment = "filter=path%7C%2FBudget%2520Files%7C&page=1";
+
+        // After session expiry the user must land back on the same folder and page
+        assertRoundTrip(docLibUrl, null, fragment, docLibUrl + "#" + fragment);
+        assertRoundTrip(docLibUrl, "param1=value1&param2=value2", fragment,
+            docLibUrl + "?param1=value1&param2=value2#" + fragment);
+    }
+
+    private void assertRoundTrip(String originalQueryString, String expectedFinalQueryString) throws Exception
+    {
+        assertRoundTrip(PRE_LOGIN_REQUEST_URL, originalQueryString, null,
+            PRE_LOGIN_REQUEST_URL + "?" + expectedFinalQueryString);
+    }
+
+    private void assertRoundTrip(String requestUrl, String originalQueryString, String fragment,
+                                 String expectedFinalUrl) throws Exception
+    {
+        String location = invokeSendRedirectForPreLogin(requestUrl, originalQueryString);
+        // No fragment in Location, so the browser keeps the hash across the redirect
+        assertFalse(location.contains("#"));
+
+        // Emulate the servlet container decoding the redirectUrl parameter once on aims-dologin
+        // redirectUrl is always the last param
+        String encodedRedirectUrl = location.substring(location.lastIndexOf("redirectUrl=") + "redirectUrl=".length());
+        String decodedRedirectUrl = URLDecoder.decode(encodedRedirectUrl, StandardCharsets.UTF_8);
+        assertEquals(originalQueryString != null ? requestUrl + "?" + originalQueryString : requestUrl,
+            decodedRedirectUrl);
+
+        // Emulate aims-login sending encodeURIComponent(hash), decoded once by the servlet container
+        String decodedFragment = fragment == null ? null
+            : URLDecoder.decode(UriUtils.encode(fragment, StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+        assertEquals(fragment, decodedFragment);
+
+        AIMSFilter filter = new AIMSFilter();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(request.getParameter("redirectUrl")).thenReturn(decodedRedirectUrl);
+        when(request.getParameter("fragment")).thenReturn(decodedFragment);
+        when(request.getServerName()).thenReturn("localhost");
+        when(request.getScheme()).thenReturn("http");
+        when(response.encodeRedirectURL(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Method sendRedirectToOriginalTarget = AIMSFilter.class.getDeclaredMethod("sendRedirectToOriginalTarget",
+            HttpServletRequest.class, HttpServletResponse.class);
+        sendRedirectToOriginalTarget.setAccessible(true);
+        sendRedirectToOriginalTarget.invoke(filter, request, response);
+
+        verify(response).sendRedirect(expectedFinalUrl);
+    }
+
+    private String invokeSendRedirectForPreLogin(String requestUrl, String queryString) throws Exception
+    {
+        AIMSFilter filter = new AIMSFilter();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(request.getRequestURL()).thenReturn(new StringBuffer(requestUrl));
+        when(request.getQueryString()).thenReturn(queryString);
+        when(request.getContextPath()).thenReturn("/share");
+
+        Method sendRedirectForPreLogin = AIMSFilter.class.getDeclaredMethod("sendRedirectForPreLogin",
+            HttpServletRequest.class, HttpServletResponse.class);
+        sendRedirectForPreLogin.setAccessible(true);
+        sendRedirectForPreLogin.invoke(filter, request, response);
+
+        ArgumentCaptor<String> location = ArgumentCaptor.forClass(String.class);
+        verify(response).sendRedirect(location.capture());
+        return location.getValue();
     }
 }
