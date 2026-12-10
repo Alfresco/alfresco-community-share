@@ -14,8 +14,8 @@ env:
   HOSTED_ZONE: dev.envalfresco.com
   QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
   QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
-  DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-  DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+  DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+  DOCKERHUB_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
   BRANCH_NAME: ${{ github.ref_name }}
   ALFRESCO_URL: "http://localhost:8080/alfresco/"
   SHARE_URL: "http://localhost:8181/share"
@@ -34,9 +34,12 @@ env:
 jobs:
   alfresco_enterprise_share:
     uses: ./.github/workflows/build.yml
+    # packages: read is needed because a reusable workflow cannot elevate its
+    # caller's token, and build.yml's UI job pulls Chrome from GHCR.
     permissions:
       id-token: write
       contents: read
+      packages: read
     secrets: inherit
 
   release:
