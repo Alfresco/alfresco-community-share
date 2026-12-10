@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 2
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@v19.14.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
         id: get-commit
         with:
           header-only: "true"
@@ -83,12 +83,12 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       - name: "Create local release branch"
         run: git checkout -B "${{ github.ref_name }}"
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
-      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
         with:
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: "Init"
@@ -100,12 +100,12 @@ jobs:
         run: bash scripts/ci/init.sh
       - name: "Compute release and next development versions"
         id: versions
-        uses: Alfresco/alfresco-build-tools/.github/actions/maven-compute-release-versions@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/maven-compute-release-versions@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
       - name: "Verify release version"
         run: bash scripts/ci/verify_release_tag.sh
       - name: "Release"
         timeout-minutes: ${{ fromJSON(env.GITHUB_ACTIONS_DEPLOY_TIMEOUT) }}
-        uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
         with:
           token: ${{ steps.app-token.outputs.token }}
           release-version: ${{ steps.versions.outputs.release-version }}
@@ -152,11 +152,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ steps.app-token.outputs.token }}
-      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
         with:
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@837a4dfd80d15ec3bc05b9168b97e0864aa3066c # v19.14.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: "Update downstream"
@@ -182,7 +182,7 @@ jobs:
         id: authors
         if: steps.baseline.outputs.previous-release != ''
         continue-on-error: true
-        uses: Alfresco/alfresco-build-tools/.github/actions/github-list-pr-authors@74d5f71b8cac71b5c056c8e53d51ba660b0f59fd # v19.14.1
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-list-pr-authors@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
         with:
           from-ref: ${{ steps.baseline.outputs.previous-release }}
           to-ref: ${{ github.sha }}
