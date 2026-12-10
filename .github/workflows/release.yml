@@ -34,9 +34,12 @@ env:
 jobs:
   alfresco_enterprise_share:
     uses: ./.github/workflows/build.yml
+    # packages: read is needed because a reusable workflow cannot elevate its
+    # caller's token, and build.yml's UI job pulls Chrome from GHCR.
     permissions:
       id-token: write
       contents: read
+      packages: read
     with:
       commitMessage: ${{ github.event.head_commit.message }}
     secrets: inherit
