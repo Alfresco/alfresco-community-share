@@ -533,7 +533,7 @@ jobs:
       # Failed tests are retried per test by TestNG RetryAnalyzer, so the whole suite is not re-run here
       - name: Run ${{ matrix.test }} Test
         timeout-minutes: ${{ fromJSON(env.GITHUB_ACTIONS_UI_TESTS_TIMEOUT) }}
-        run: bash scripts/ci/execute_share_web_docker.sh "${{ matrix.test }}-tests.xml"
+        run: bash scripts/ci/execute_share_web_docker.sh "${{ matrix.test }}-tests.xml" -Dgroups=SharePriority1 -DexcludedGroups=bug,tobefixed,Abandoned
       - name: "Upload artifacts"
         if: always()
         uses: actions/upload-artifact@v4

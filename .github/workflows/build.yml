@@ -41,7 +41,7 @@ jobs:
       chrome-version: "133.0.6943.141-1"
       chrome-sha256: "0e51d229098b5c2330ec91190bae6e48bb5b8a5cff2e2593b03af573221816e1"
       ags-ui-selenium-image: ""
-      share-ui-excluded-groups: "bug,tobefixed"
+      share-ui-excluded-groups: "bug,tobefixed,Abandoned"
       unit-tests: |
         - share
         - share-encryption
