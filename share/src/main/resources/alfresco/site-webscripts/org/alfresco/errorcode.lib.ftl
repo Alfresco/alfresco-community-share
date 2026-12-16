@@ -2,7 +2,7 @@
 <#function getErrorCode message>
    <#assign code = "">
 
-   <#if message?? && message?is_string>
+   <#if message?? && message?is_string && message?length gte 8>
       <!-- substring first 8 characters from message that usually be the error code id. -->
       <#assign instanceId = message?substring(0, 8)>
       <!-- check if these codes are 'numeric'. -->
