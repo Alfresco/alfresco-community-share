@@ -1,0 +1,100 @@
+name: alfresco_enterprise_share
+# This branch runs master's CI workflow (ACS-13098) with the settings below, so CI fixes on master reach it without a
+# backport. Change the settings here when this branch's code changes (suites, versions);
+# master's later default changes never reach this branch.
+permissions:
+  contents: read
+on:
+  push:
+    branches:
+      - "fix/**"
+      - "feature/**"
+  pull_request:
+    branches:
+      - master
+      - "release/**"
+  workflow_call:
+    inputs:
+      commitMessage:
+        description: Enter the Commit Message
+        required: false
+        default: ''
+        type: string
+  workflow_dispatch:
+    inputs:
+      commitMessage:
+        description: Enter the Commit Message
+        required: true
+        type: string
+jobs:
+  ci:
+    # Cloudsmith authentication needs id-token: write; the pinned Chrome install pulls from GHCR (packages: read)
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    uses: Alfresco/alfresco-enterprise-share/.github/workflows/build.yml@master
+    secrets: inherit # pragma: allowlist secret
+    with:
+      commitMessage: ${{ inputs.commitMessage }}
+      java-version: "21"
+      chrome-version: ""
+      chrome-sha256: ""
+      ags-ui-selenium-image: "selenium/standalone-firefox:2.53.1"
+      share-ui-excluded-groups: "bug,tobefixed"
+      unit-tests: |
+        - share
+        - share-encryption
+        - web-framework-commons
+      ags-unit-tests: |
+        - alfresco-governance-services-community-share
+        - alfresco-governance-services-enterprise-share
+      share-ui-tests: |
+        - user
+        - user-and-site-dashboard
+        - admin-tools
+        - admin-console
+        - content-actions
+        - content-filters
+        - user-dashboard
+        - userRolesAndPermissions
+        - applying-rules-part1
+        - applying-rules-part2
+        - applying-rules-part3
+        - searching1
+        - searching2
+        - alfresco-content1-part1
+        - alfresco-content1-part2
+        - alfresco-content2
+        - alfresco-content-and-site-features-part1
+        - alfresco-content-and-site-features-part2
+        - alfresco-content-and-site-features-part3
+        - alfresco-content-and-site-features-part4
+        - task-and-workflows
+        - site-part1
+        - site-part2
+        - site-dashboard
+        - sitesFeatures-calendar
+        - site-members-part1
+        - site-members-part2
+        - site-members-part3
+        - sitesFeatures-dataLists
+        - sitesFeatures
+      community-ags-ui-tests: |
+        - communitySmokeRMSite
+        - communityLevel2Tests
+        - communityL2AuditRulesDashboardNodeBrowserTests
+      enterprise-ags-ui-tests: |
+        - communityLevel2Tests
+        - communityL2AuditRulesDashboardNodeBrowserTests
+        - enterpriseLevel2Tests
+        - enterpriseLevel2ClassificationTests
+        - enterpriseRecordsClassificationTestsPart1
+        - enterpriseRecordsClassificationTestsPart2
+        - enterpriseFoldersClassificationTestsPart1
+        - enterpriseFoldersClassificationTestsPart2
+        - enterpriseDocumentsClassificationTestsPart1
+        - enterpriseDocumentsClassificationTestsPart2
+        - enterpriseSecurityMarksTestsPart1
+        - enterpriseSecurityMarksTestsPart2
+        - wormTestSuite
