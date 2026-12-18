@@ -47,6 +47,14 @@ public class EditPropertiesDialog extends BaseDialogComponent
         return getElementText(dialogTitle);
     }
 
+    public void closeDialog()
+    {
+        if(isElementDisplayed(dialogTitle))
+        {
+            clickClose();
+        }
+    }
+
     public SelectDialog clickSelectCategories()
     {
         waitUntilElementIsVisible(selectCategoriesButton);
