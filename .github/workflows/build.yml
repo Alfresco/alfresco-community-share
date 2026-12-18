@@ -104,7 +104,7 @@ jobs:
         with:
           fetch-depth: 2
       - name: Get commit message
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         id: get-commit
         with:
           header-only: "true"
@@ -148,11 +148,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: Pre-commit
-        uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
 
   test_run_check:
     name: "Test run check"
@@ -201,7 +201,7 @@ jobs:
     steps:
       - name: "Generate GitHub App token"
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.GH_APP_ENGINEERING_RO_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_ENGINEERING_RO_PRIVATE_KEY }}
@@ -213,19 +213,19 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
-        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: Get build info
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: "Init"
         run: bash scripts/ci/init.sh
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.x
       - name: "Prepare before Test"
@@ -269,7 +269,7 @@ jobs:
     steps:
       - name: "Generate GitHub App token"
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY }}
@@ -281,15 +281,15 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - name: Get build info
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: "Init"
         run: bash scripts/ci/init.sh
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
-        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: "Build"
@@ -307,7 +307,7 @@ jobs:
           sudo rm -rf share.war
           sudo jar -cvf share.war *
       - name: Download Veracode baseline
-        uses: Alfresco/alfresco-build-tools/.github/actions/github-download-file@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-download-file@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           token: ${{ steps.app-token.outputs.token }}
           repository: "Alfresco/veracode-baseline-archive"
@@ -355,7 +355,7 @@ jobs:
       !contains(inputs.commitMessage, '[skip tests]')
     steps:
       - name: PMD scan
-        uses: Alfresco/ya-pmd-scan@1f36f8e45695ce60362010345a99a0c8f7310264 # v4.4.1
+        uses: Alfresco/ya-pmd-scan@5c8612033251fb4143fec22788fb5203d9ed5892 # v4.5.0
         with:
           fail-on-new-issues: "false"
           create-github-annotations: "false"
@@ -375,7 +375,7 @@ jobs:
     steps:
       - name: "Generate GitHub App token"
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.GH_APP_ENGINEERING_RO_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_ENGINEERING_RO_PRIVATE_KEY }}
@@ -387,19 +387,19 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - name: Free disk space
-        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
-        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: Get build info
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.x
       - name: "Init"
@@ -449,7 +449,7 @@ jobs:
     steps:
       - name: "Generate GitHub App token"
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.GH_APP_ENGINEERING_RO_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_ENGINEERING_RO_PRIVATE_KEY }}
@@ -461,17 +461,17 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - name: Free disk space
-        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
-        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: Get build info
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: "Init"
         run: bash scripts/ci/init.sh
       - name: "Build"
@@ -510,7 +510,7 @@ jobs:
     steps:
       - name: "Generate GitHub App token"
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.GH_APP_ENGINEERING_RO_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_ENGINEERING_RO_PRIVATE_KEY }}
@@ -522,17 +522,17 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - name: Free disk space
-        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
-        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: Get build info
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: "Init"
         run: bash scripts/ci/init.sh
       - name: "Build"
@@ -565,7 +565,7 @@ jobs:
     steps:
       - name: "Generate GitHub App token"
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.GH_APP_ENGINEERING_RO_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_ENGINEERING_RO_PRIVATE_KEY }}
@@ -576,19 +576,19 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
       - name: Free disk space
-        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
-        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: Get build info
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.x
       - name: "Init"
@@ -679,17 +679,17 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
-        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: Get build info
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.x
       - name: "Init"
@@ -800,19 +800,19 @@ jobs:
         with:
           persist-credentials: false
       - name: Free disk space
-        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Java
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           java-version: ${{ needs.commit_parser.outputs.java-version }}
       - name: "Authenticate to the Maven repository"
-        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
         with:
           oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       - name: Get build info
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@7891cb6afc71296505616405decb3f79c46b8281 # v19.27.0
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.x
       # Local actions resolve against the calling branch's checkout, so take this one from this workflow's own commit
